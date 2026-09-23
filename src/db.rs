@@ -22,3 +22,23 @@ pub async fn run_migrations(pool: &PgPool) {
         .await
         .expect("Migrations failed!!!");
 }
+
+/// Add XPHB/2024 columns to the races table.
+/// Can be used standalone for one-off schema updates outside of
+/// `run_migrations`. Safe to call multiple times — uses `ADD COLUMN IF NOT EXISTS`.
+pub async fn add_xphb_race_columns(pool: &PgPool) {
+    // The same DDL is also available as a standalone SQL migration at
+    // migrations/20260922000000_add_xphb_race_columns.sql.
+    sqlx::query(
+        r#"
+        ALTER TABLE races
+        ADD COLUMN IF NOT EXISTS primary_ability TEXT[] DEFAULT '{}',
+        ADD COLUMN IF NOT EXISTS asi_choices JSONB DEFAULT jsonb_build_object(),
+        ADD COLUMN IF NOT EXISTS optional_features JSONB DEFAULT jsonb_build_object(),
+        ADD COLUMN IF NOT EXISTS lineage_options JSONB DEFAULT jsonb_build_object()
+        "#,
+    )
+    .execute(pool)
+    .await
+    .expect("Failed to add XPHB race columns");
+}

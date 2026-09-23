@@ -161,6 +161,15 @@ pub fn all_routes() -> Router<AppState> {
         .route(
             "/characters/{id}/race-options",
             post(characters::add_character_race_option),
+        )
+        // Race lineages
+        .route(
+            "/races/{race_id}/lineages",
+            get(compendium::get_race_lineages),
+        )
+        .route(
+            "/characters/{id}/race-lineage",
+            post(characters::select_race_lineage),
         );
 
     let admin_routes = Router::new()

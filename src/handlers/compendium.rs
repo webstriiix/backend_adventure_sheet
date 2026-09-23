@@ -113,7 +113,7 @@ pub async fn list_races(
     let rows = sqlx::query_as!(
         Race,
         r#"
-        SELECT r.* FROM races r
+        SELECT r.*, src.slug as source_slug FROM races r
         JOIN sources src ON src.id = r.source_id
         WHERE ($1::text IS NULL OR r.name ILIKE $1)
           AND ($2::text IS NULL OR src.slug = $2)
@@ -137,7 +137,8 @@ pub async fn list_subraces(
     let rows = sqlx::query_as!(
         Subrace,
         r#"
-        SELECT s.* FROM subraces s
+        SELECT s.*, src.slug as source_slug
+        FROM subraces s
         JOIN sources src ON src.id = s.source_id
         JOIN races r ON r.id = s.race_id
         WHERE ($1::text IS NULL OR s.name ILIKE $1)
@@ -145,7 +146,7 @@ pub async fn list_subraces(
         ORDER BY s.name
         "#,
         q.name.as_ref().map(|n| format!("%{}%", n)),
-        q.source,
+        q.source
     )
     .fetch_all(&state.db)
     .await?;
@@ -266,6 +267,25 @@ pub async fn list_optional_features(
         q.name.as_ref().map(|n| format!("%{}%", n)),
         q.source,
         q.feature_type,
+    )
+    .fetch_all(&state.db)
+    .await?;
+
+    Ok(Json(rows))
+}
+
+// Race Lineages
+
+pub async fn get_race_lineages(
+    State(state): State<AppState>,
+    Path(race_id): Path<i32>,
+) -> Result<Json<Vec<crate::models::race_lineages::RaceLineage>>> {
+    let rows = sqlx::query_as!(
+        crate::models::race_lineages::RaceLineage,
+        r#"
+        SELECT * FROM race_lineages WHERE race_id = $1 ORDER BY lineage_name
+        "#,
+        race_id
     )
     .fetch_all(&state.db)
     .await?;

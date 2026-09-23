@@ -457,9 +457,115 @@ List races. **No result limit.**
 
 ---
 
+### `GET /races/{race_id}/lineages`
+
+Get available race lineages (Elven Lineages, Giant Ancestry, etc.) for a race.
+
+**Path Parameters:**
+
+| Param | Type | Description |
+|---|---|---|
+| `race_id` | integer | Race ID |
+
+**Response:** `200 OK` — Array of lineage objects.
+```json
+[
+  {
+    "id": 1,
+    "race_id": 1,
+    "source_id": 1,
+    "lineage_name": "High Elf",
+    "lineage_type": "elven_lineage",
+    "description": "Darkvision, and you know one cantrip of your choice...",
+    "level_1_benefit": "Darkvision, and you know one cantrip of your choice...",
+    "level_3_benefit": "See spell_data",
+    "level_5_benefit": null,
+    "spell_data": {"cantrip": "Prestidigitation", "level_3_spell": "Detect Magic", "level_5_spell": "Misty Step"},
+    "ability_data": null
+  },
+  {
+    "id": 2,
+    "race_id": 1,
+    "source_id": 1,
+    "lineage_name": "Drow",
+    "lineage_type": "elven_lineage",
+    "description": "Darkvision, and you can cast faerie fire at will...",
+    "level_1_benefit": "Darkvision, and you can cast faerie fire at will...",
+    "level_3_benefit": null,
+    "level_5_benefit": null,
+    "spell_data": {"cantrip": "Dancing Lights", "level_3_spell": "Faerie Fire", "level_5_spell": "Darkness"},
+    "ability_data": null
+  },
+  {
+    "id": 3,
+    "race_id": 1,
+    "source_id": 1,
+    "lineage_name": "Wood Elf",
+    "lineage_type": "elven_lineage",
+    "description": "Darkvision, and your walking speed increases...",
+    "level_1_benefit": "Darkvision, and your walking speed increases...",
+    "level_3_benefit": null,
+    "level_5_benefit": null,
+    "spell_data": {"cantrip": "Druidcraft", "level_3_spell": "Longstrider", "level_5_spell": "Pass Without Trace"},
+    "ability_data": null
+  }
+]
+```
+
+**Notes:**
+- `spell_data` stores **spell names** (not boolean flags) for lineages that grant spells.
+- `cantrip` = name of the level-1 cantrip (e.g. `Prestidigitation`, `Dancing Lights`).
+- `level_3_spell` / `level_5_spell` = spell names granted at character levels 3 and 5.
+- `ability_data` is populated for lineages that grant a non-spell ability (e.g. Dragonborn damage type).
+
+---
+
+### `POST /characters/{id}/race-lineage`
+
+Select a race lineage for a character (e.g. choose High Elf for an Elf character).
+
+**Path Parameters:**
+
+| Param | Type | Description |
+|---|---|---|
+| `id` | UUID | Character ID |
+
+**Request Body:**
+```json
+{
+  "race_lineage_id": 1
+}
+```
+
+| Field | Type | Required | Description |
+|---|---|---|---|
+| `race_lineage_id` | integer | Yes | FK to `race_lineages` table |
+
+**Response:** `200 OK` — The selected lineage record.
+```json
+{
+  "id": 1,
+  "character_id": "550e8400-e29b-41d4-a716-446655440000",
+  "race_lineage_id": 1,
+  "selected_at": "2026-09-23T10:00:00Z"
+}
+```
+
+**Errors:**
+- `400` — Lineage does not match character's race
+- `401` — Missing/invalid token
+- `404` — Character not found or not owned by user
+
+**Notes:**
+- One lineage per character (upsert on `character_id`).
+- If the lineage grants a cantrip, it is automatically added to `character_spells`.
+- Lineage spells at levels 3 and 5 are granted when the character reaches those levels via `PATCH /characters/{id}/classes/{class_id}`.
+
+---
+
 ### `GET /backgrounds`
 
-List backgrounds. **No result limit.**
+List backgrounds. **No result limit.****
 
 **Query Parameters:**
 
