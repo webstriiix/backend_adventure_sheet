@@ -15,7 +15,12 @@ pub struct Race {
     pub language_proficiencies: Option<Value>, // JSONB
     pub trait_tags: Vec<String>,
     pub grants_bonus_feat: Option<bool>,
-    pub entries: Value, // JSONB
+    pub entries: Value,                       // JSONB
+    pub source_slug: String,                  // Added for frontend display
+    pub primary_ability: Option<Vec<String>>, // TEXT[] — XPHB/2024
+    pub asi_choices: Option<Value>,           // JSONB — XPHB/2024
+    pub optional_features: Option<Value>,     // JSONB — XPHB/2024
+    pub lineage_options: Option<Value>,       // JSONB — XPHB/2024
 }
 
 #[derive(Debug, Serialize, Deserialize, sqlx::FromRow)]
@@ -27,4 +32,5 @@ pub struct Subrace {
     pub speed: Option<Value>,           // JSONB
     pub ability_bonuses: Option<Value>, // JSONB
     pub entries: Value,                 // JSONB
+    pub source_slug: String,            // Added for frontend display
 }

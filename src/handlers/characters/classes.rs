@@ -2,17 +2,15 @@ use super::{get_user_id, verify_character_ownership};
 use crate::{
     db::AppState,
     error::{AppError, Result},
-    models::character::{
-        AddClassRequest, Character, CharacterClassInfo, UpdateClassLevelRequest,
-    },
+    models::character::{AddClassRequest, Character, CharacterClassInfo, UpdateClassLevelRequest},
 };
 use axum::{
     Json,
     extract::{Path, State},
     http::HeaderMap,
 };
-use uuid::Uuid;
 use tracing;
+use uuid::Uuid;
 
 // GET /characters/:id/classes
 pub async fn list_character_classes(
@@ -196,7 +194,7 @@ pub async fn update_character_class(
 
     let result = sqlx::query!(
         r#"
-        UPDATE character_classes 
+        UPDATE character_classes
         SET level = $1, subclass_id = $2
         WHERE character_id = $3 AND class_id = $4
         "#,
@@ -213,6 +211,10 @@ pub async fn update_character_class(
             "Character does not have this class".into(),
         ));
     }
+
+    // Grant lineage spells if total level reaches 3 or 5
+    let new_total_level = (other_levels + payload.level as i64) as i32;
+    super::grant_lineage_spell_at_level(&state.db, character_id, new_total_level).await?;
 
     // Return the updated character
     let character = sqlx::query_as!(
