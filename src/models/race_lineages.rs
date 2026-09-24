@@ -22,5 +22,6 @@ pub struct CharacterRaceLineage {
     pub id: i32,
     pub character_id: Uuid,
     pub race_lineage_id: i32,
+    pub spellcasting_ability: Option<String>,
     pub selected_at: chrono::DateTime<chrono::Utc>,
 }

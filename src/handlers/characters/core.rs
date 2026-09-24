@@ -82,10 +82,15 @@ pub async fn create_character(
             user_id, name, race_id, subrace_id, background_id,
             str, dex, con, int, wis, cha, max_hp, current_hp, temp_hp,
             death_saves_successes, death_saves_failures,
-            cp, sp, ep, gp, pp
+            cp, sp, ep, gp, pp, languages
         )
-        VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $12, 0,
-                0, 0, 0, 0, 0, 0, 0)
+        VALUES (
+            $1, $2, $3, $4, $5,
+            $6, $7, $8, $9, $10, $11,
+            $12, $12, 0,
+            0, 0, 0, 0, 0, 0, 0,
+            $13
+        )
         RETURNING id
         "#,
         user_id,
@@ -99,7 +104,8 @@ pub async fn create_character(
         payload.int,
         payload.wis,
         payload.cha,
-        payload.max_hp
+        payload.max_hp,
+        payload.languages.as_deref()
     )
     .fetch_one(&mut *tx)
     .await?;
@@ -301,8 +307,9 @@ pub async fn update_character(
             ep = COALESCE($21, ep),
             gp = COALESCE($22, gp),
             pp = COALESCE($23, pp),
+            languages = COALESCE($24, languages),
             updated_at = now()
-        WHERE id = $24 AND user_id = $25
+        WHERE id = $25 AND user_id = $26
         RETURNING id
         "#,
         payload.name,
@@ -328,6 +335,7 @@ pub async fn update_character(
         payload.ep,
         payload.gp,
         payload.pp,
+        payload.languages.as_deref(),
         id,
         user_id
     )

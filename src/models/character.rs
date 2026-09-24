@@ -121,6 +121,7 @@ pub struct Character {
     pub pp: i32,
     pub created_at: DateTime<Utc>,
     pub updated_at: DateTime<Utc>,
+    pub languages: Option<Vec<String>>,
 }
 
 #[derive(Debug, Serialize, Deserialize, sqlx::FromRow)]
@@ -153,6 +154,7 @@ pub struct CreateCharacter {
     pub max_hp: i32,
     pub bonus_feat_id: Option<i32>,
     pub background_feat_id: Option<i32>,
+    pub languages: Option<Vec<String>>,
 }
 
 #[derive(Debug, Deserialize)]
@@ -182,6 +184,7 @@ pub struct UpdateCharacter {
     pub ep: Option<i32>,
     pub gp: Option<i32>,
     pub pp: Option<i32>,
+    pub languages: Option<Vec<String>>,
 }
 
 #[derive(Debug, Deserialize)]
@@ -326,6 +329,7 @@ mod tests {
             pp: 0,
             created_at: chrono::Utc::now(),
             updated_at: chrono::Utc::now(),
+            languages: None,
         };
         c.clamp_hp();
         assert_eq!(c.current_hp, 14);
@@ -362,6 +366,7 @@ mod tests {
             pp: 0,
             created_at: chrono::Utc::now(),
             updated_at: chrono::Utc::now(),
+            languages: None,
         };
         c.clamp_hp();
         assert_eq!(c.current_hp, 20);
@@ -398,6 +403,7 @@ mod tests {
             pp: 0,
             created_at: chrono::Utc::now(),
             updated_at: chrono::Utc::now(),
+            languages: None,
         };
         c.clamp_hp();
         assert_eq!(c.current_hp, 20);
@@ -436,6 +442,7 @@ mod tests {
             pp: 0,
             created_at: chrono::Utc::now(),
             updated_at: chrono::Utc::now(),
+            languages: None,
         };
         assert!(c.validate_currency().is_ok());
     }
@@ -471,6 +478,7 @@ mod tests {
             pp: 2,
             created_at: chrono::Utc::now(),
             updated_at: chrono::Utc::now(),
+            languages: None,
         };
         assert!(c.validate_currency().is_ok());
     }
@@ -506,6 +514,7 @@ mod tests {
             pp: 0,
             created_at: chrono::Utc::now(),
             updated_at: chrono::Utc::now(),
+            languages: None,
         };
         assert!(c.validate_currency().is_err());
     }
@@ -541,6 +550,7 @@ mod tests {
             pp: 0,
             created_at: chrono::Utc::now(),
             updated_at: chrono::Utc::now(),
+            languages: None,
         };
         assert!(c.validate_currency().is_err());
     }
