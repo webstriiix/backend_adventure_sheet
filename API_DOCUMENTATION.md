@@ -533,13 +533,19 @@ Select a race lineage for a character (e.g. choose High Elf for an Elf character
 **Request Body:**
 ```json
 {
-  "race_lineage_id": 1
+  "race_lineage_id": 1,
+  "spellcasting_ability": "int",
+  "chosen_cantrip_id": 12,
+  "chosen_cantrip_name": "Minor Illusion"
 }
 ```
 
 | Field | Type | Required | Description |
 |---|---|---|---|
 | `race_lineage_id` | integer | Yes | FK to `race_lineages` table |
+| `spellcasting_ability` | string | No | Spellcasting ability for lineage spells: "int", "wis", or "cha" |
+| `chosen_cantrip_id` | integer | No | ID of a Wizard cantrip to grant (High Elf or custom selection) |
+| `chosen_cantrip_name` | string | No | Name of a Wizard cantrip to grant (High Elf or custom selection) |
 
 **Response:** `200 OK` — The selected lineage record.
 ```json
@@ -547,19 +553,25 @@ Select a race lineage for a character (e.g. choose High Elf for an Elf character
   "id": 1,
   "character_id": "550e8400-e29b-41d4-a716-446655440000",
   "race_lineage_id": 1,
+  "spellcasting_ability": "int",
   "selected_at": "2026-09-23T10:00:00Z"
 }
 ```
 
 **Errors:**
 - `400` — Lineage does not match character's race
+- `400` — Invalid `spellcasting_ability` (must be "int", "wis", or "cha")
+- `400` — Invalid `chosen_cantrip_id` or `chosen_cantrip_name`
 - `401` — Missing/invalid token
 - `404` — Character not found or not owned by user
 
 **Notes:**
 - One lineage per character (upsert on `character_id`).
+- `spellcasting_ability` determines which ability modifier is used for casting lineage spells.
+- If `chosen_cantrip_id` or `chosen_cantrip_name` is provided, that cantrip is granted instead of the lineage's default cantrip.
 - If the lineage grants a cantrip, it is automatically added to `character_spells`.
 - Lineage spells at levels 3 and 5 are granted when the character reaches those levels via `PATCH /characters/{id}/classes/{class_id}`.
+- `spellcasting_ability` stores the selected lineage spellcasting ability (`int`, `wis`, or `cha`); spell-calculation logic is not handled by this endpoint.
 
 ---
 
@@ -669,7 +681,8 @@ Create a new character.
   "cha": 15,
   "max_hp": 12,
   "bonus_feat_id": null,
-  "background_feat_id": null
+  "background_feat_id": null,
+  "languages": ["common", "elvish", "draconic"]
 }
 ```
 
@@ -689,6 +702,7 @@ Create a new character.
 | `max_hp` | integer | Yes | Maximum hit points (`current_hp` set equal) |
 | `bonus_feat_id` | integer | No | Feat ID to add if race grants one |
 | `background_feat_id` | integer | No | Feat ID to add if background grants one |
+| `languages` | array of strings | No | Array of language names (e.g. `["common", "elvish"]`) |
 
 **Response:** `200 OK`
 ```json
@@ -708,7 +722,8 @@ Create a new character.
   "inspiration": false,
   "notes": null,
   "created_at": "2026-02-20T10:00:00Z",
-  "updated_at": "2026-02-20T10:00:00Z"
+  "updated_at": "2026-02-20T10:00:00Z",
+  "languages": ["common", "elvish", "draconic"]
 }
 ```
 
@@ -773,8 +788,8 @@ Update a character.
   "sp": null,
   "ep": null,
   "gp": null,
-  "pp": null
-}
+  "pp": null,
+  "languages": ["common", "elvish"]
 ```
 
 | Field | Type | Required | Description |
@@ -795,6 +810,7 @@ Update a character.
 | `death_saves_successes` | integer | No | Death save successes (null = keep current) |
 | `death_saves_failures` | integer | No | Death save failures (null = keep current) |
 | `cp`-`pp` | integer | No | Currency amounts (null = keep current) |
+| `languages` | array of strings | No | Array of language names (null = keep current) |
 
 **Response:** `200 OK` — Updated character object.
 

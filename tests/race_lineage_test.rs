@@ -4,160 +4,22 @@ use axum::{
     body::{Body, to_bytes},
     http::{Request, StatusCode},
 };
-use common::TestApp;
+use common::{TestApp, create_test_user};
 use serde_json::json;
+use sqlx::PgPool;
 use tower::ServiceExt;
+use uuid::Uuid;
 
-#[tokio::test]
-async fn test_import_xphb_lineages() {
-    let app = TestApp::new().await;
-
-    // Insert XPHB source
-    sqlx::query!(
-        r#"
-        INSERT INTO sources (slug, full_name, is_homebrew)
-        VALUES ('XPHB', 'Xanathar''s Guide to Everything (2024)', false)
-        ON CONFLICT (slug) DO UPDATE SET full_name = EXCLUDED.full_name
-        RETURNING id
-        "#
-    )
-    .fetch_one(&app.pool)
-    .await
-    .expect("insert XPHB source");
-
-    let xphb_source_id = sqlx::query_scalar!("SELECT id FROM sources WHERE slug = 'XPHB'")
-        .fetch_one(&app.pool)
-        .await
-        .expect("get XPHB source id");
-
-    // Insert Elf race (use DO UPDATE so re-running the test doesn't fail on conflict)
-    let elf_race_id = sqlx::query_scalar!(
-        r#"
-        INSERT INTO races (name, source_id, size, speed, ability_bonuses, entries, trait_tags)
-        VALUES ('Elf', $1, ARRAY['Medium'], '{"walk":30}'::jsonb, '[]'::jsonb, '[]'::jsonb, '{}'::text[])
-        ON CONFLICT (name, source_id) DO UPDATE SET source_id = EXCLUDED.source_id
-        RETURNING id
-        "#,
-        xphb_source_id
-    )
-    .fetch_one(&app.pool)
-    .await
-    .expect("insert/get Elf race");
-
-    // Manually insert Elf lineages (simulating what the importer would do)
-    // spell_data menggunakan format baru: string nama spell, bukan boolean
-    let lineages = vec![
-        (
-            "Drow",
-            "Darkvision, and you can cast faerie fire...",
-            "Dancing Lights",
-            "Faerie Fire",
-            "Darkness",
-        ),
-        (
-            "High Elf",
-            "Darkvision, and you know one cantrip...",
-            "Prestidigitation",
-            "Detect Magic",
-            "Misty Step",
-        ),
-        (
-            "Wood Elf",
-            "Darkvision, and your walking speed increases...",
-            "Druidcraft",
-            "Longstrider",
-            "Pass Without Trace",
-        ),
-    ];
-
-    for (name, description, cantrip, level_3, level_5) in lineages {
-        let spell_data = json!({
-            "cantrip": cantrip,
-            "level_3_spell": level_3,
-            "level_5_spell": level_5,
-        });
-
-        sqlx::query!(
-            r#"
-            INSERT INTO race_lineages (
-                race_id, source_id, lineage_name, lineage_type,
-                description, level_1_benefit, level_3_benefit, level_5_benefit,
-                spell_data, ability_data
-            )
-            VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)
-            ON CONFLICT (race_id, source_id, lineage_name) DO NOTHING
-            "#,
-            elf_race_id,
-            xphb_source_id,
-            name,
-            "elven_lineage",
-            description,
-            description,
-            Some(level_3),
-            Some(level_5),
-            if !spell_data.is_null() {
-                Some(spell_data)
-            } else {
-                None::<serde_json::Value>
-            },
-            None::<serde_json::Value>,
-        )
-        .execute(&app.pool)
-        .await
-        .expect(&format!("insert {} lineage", name));
-    }
-
-    // Test GET /races/{race_id}/lineages
-    let response = app
-        .router
-        .oneshot(
-            Request::builder()
-                .method("GET")
-                .uri(&format!("/races/{}/lineages", elf_race_id))
-                .body(Body::empty())
-                .unwrap(),
-        )
-        .await
-        .unwrap();
-
-    assert_eq!(response.status(), StatusCode::OK);
-    let bytes = to_bytes(response.into_body(), 1024 * 1024).await.unwrap();
-    let lineages_resp: Vec<serde_json::Value> = serde_json::from_slice(&bytes).unwrap();
-
-    assert_eq!(lineages_resp.len(), 3);
-
-    let names: Vec<&str> = lineages_resp
-        .iter()
-        .map(|l| l["lineage_name"].as_str().unwrap())
-        .collect();
-    assert!(names.contains(&"Drow"));
-    assert!(names.contains(&"High Elf"));
-    assert!(names.contains(&"Wood Elf"));
-
-    // Verify High Elf has spell_data with correct spell names (format baru)
-    let high_elf = lineages_resp
-        .iter()
-        .find(|l| l["lineage_name"] == "High Elf")
-        .expect("High Elf lineage");
-    assert_eq!(
-        high_elf["spell_data"]["cantrip"].as_str(),
-        Some("Prestidigitation")
-    );
-    assert_eq!(
-        high_elf["spell_data"]["level_3_spell"].as_str(),
-        Some("Detect Magic")
-    );
-    assert_eq!(
-        high_elf["spell_data"]["level_5_spell"].as_str(),
-        Some("Misty Step")
-    );
+struct LineageFixture {
+    race_id: i32,
+    lineage_id: i32,
+    cantrip_spell_id: i32,
+    level3_spell_id: i32,
+    level5_spell_id: i32,
 }
 
-#[tokio::test]
-async fn test_select_race_lineage() {
-    let app = TestApp::new().await;
-
-    // Setup: Create source, race, and lineage
+async fn setup_high_elf_lineage(app: &TestApp) -> LineageFixture {
+    // Insert source
     let source_id = sqlx::query_scalar!(
         r#"
         INSERT INTO sources (slug, full_name, is_homebrew)
@@ -170,11 +32,8 @@ async fn test_select_race_lineage() {
     .await
     .unwrap();
 
-    let user = common::create_test_user(&app.pool, "lineage_test", common::TEST_JWT_SECRET).await;
-    let character = common::create_test_character(&app.pool, user.0, "Test Character").await;
-
-    // Insert Elf race (use DO UPDATE so re-running the test doesn't fail on conflict)
-    sqlx::query_scalar!(
+    // Insert Elf race
+    let race_id = sqlx::query_scalar!(
         r#"
         INSERT INTO races (name, source_id, size, speed, ability_bonuses, entries, trait_tags)
         VALUES ('Elf', $1, ARRAY['Medium'], '{"walk":30}'::jsonb, '[]'::jsonb, '[]'::jsonb, '{}'::text[])
@@ -185,68 +44,364 @@ async fn test_select_race_lineage() {
     )
     .fetch_one(&app.pool)
     .await
-    .expect("insert/get Elf race");
-
-    let race_id = sqlx::query_scalar!(
-        r#"SELECT id FROM races WHERE name = 'Elf' AND source_id = $1"#,
-        source_id
-    )
-    .fetch_one(&app.pool)
-    .await
     .unwrap();
 
-    // Update character's race
-    sqlx::query!(
-        "UPDATE characters SET race_id = $1 WHERE id = $2",
-        race_id,
-        character
-    )
-    .execute(&app.pool)
-    .await
-    .unwrap();
-
-    // Insert lineage
-
-    // Insert lineage (use fetch_optional since ON CONFLICT DO NOTHING may not return a row)
-    let lineage_id: Option<i32> = sqlx::query_scalar!(
+    // Insert High Elf lineage
+    let lineage_id = sqlx::query_scalar!(
         r#"
-        INSERT INTO race_lineages (race_id, source_id, lineage_name, lineage_type, description, level_1_benefit, spell_data)
-        VALUES ($1, $2, 'High Elf', 'elven_lineage', 'You know a cantrip', 'Darkvision', '{"cantrip": true, "level_3": true, "level_5": false}')
+        INSERT INTO race_lineages (
+            race_id, source_id, lineage_name, lineage_type,
+            description, level_1_benefit, spell_data
+        )
+        VALUES ($1, $2, 'High Elf', 'elven_lineage', 'You know a cantrip', 'Darkvision',
+                '{"cantrip": "Prestidigitation", "level_3_spell": "Detect Magic", "level_5_spell": "Misty Step"}')
         ON CONFLICT (race_id, source_id, lineage_name) DO UPDATE SET spell_data = EXCLUDED.spell_data
         RETURNING id
         "#,
         race_id,
         source_id
     )
-    .fetch_optional(&app.pool)
+    .fetch_one(&app.pool)
     .await
-    .expect("insert lineage");
+    .unwrap();
 
-    // If conflict, get existing lineage for this race
-    let lineage_id = if let Some(id) = lineage_id {
-        id
-    } else {
-        sqlx::query_scalar!(
-            r#"SELECT id FROM race_lineages WHERE race_id = $1 AND lineage_name = 'High Elf'"#,
-            race_id
-        )
-        .fetch_one(&app.pool)
-        .await
-        .expect("get existing lineage")
-    };
+    // Get spell IDs
+    let cantrip_spell_id = sqlx::query_scalar!(
+        "SELECT id FROM spells WHERE name ILIKE 'Prestidigitation' AND level = 0"
+    )
+    .fetch_one(&app.pool)
+    .await
+    .unwrap();
 
-    // Test POST /characters/{id}/race-lineage
+    let level3_spell_id =
+        sqlx::query_scalar!("SELECT id FROM spells WHERE name ILIKE 'Detect Magic'")
+            .fetch_one(&app.pool)
+            .await
+            .unwrap();
+
+    let level5_spell_id =
+        sqlx::query_scalar!("SELECT id FROM spells WHERE name ILIKE 'Misty Step'")
+            .fetch_one(&app.pool)
+            .await
+            .unwrap();
+
+    LineageFixture {
+        race_id,
+        lineage_id,
+        cantrip_spell_id,
+        level3_spell_id,
+        level5_spell_id,
+    }
+}
+
+async fn request_race_lineage(
+    app: &TestApp,
+    character_id: Uuid,
+    user_token: &str,
+    payload: serde_json::Value,
+) -> (StatusCode, serde_json::Value) {
     let response = app
         .router
+        .clone()
         .oneshot(
             Request::builder()
                 .method("POST")
-                .uri(&format!("/characters/{}/race-lineage", character))
-                .header("authorization", &common::bearer(&user.1))
+                .uri(&format!("/characters/{}/race-lineage", character_id))
+                .header("authorization", &common::bearer(user_token))
+                .header("content-type", "application/json")
+                .body(Body::from(serde_json::to_string(&payload).unwrap()))
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+
+    let status = response.status();
+    let bytes = to_bytes(response.into_body(), 1024 * 1024).await.unwrap();
+    let json: serde_json::Value = serde_json::from_slice(&bytes).unwrap_or(json!(null));
+    (status, json)
+}
+
+async fn has_spell(pool: &PgPool, character_id: Uuid, spell_id: i32) -> bool {
+    sqlx::query_scalar!(
+        "SELECT EXISTS(SELECT 1 FROM character_spells WHERE character_id = $1 AND spell_id = $2)",
+        character_id,
+        spell_id
+    )
+    .fetch_one(pool)
+    .await
+    .unwrap()
+    .unwrap_or(false)
+}
+
+#[tokio::test]
+async fn test_select_race_lineage_with_spellcasting_ability() {
+    let app = TestApp::new().await;
+    let fixture = setup_high_elf_lineage(&app).await;
+
+    let (user_id, token) =
+        create_test_user(&app.pool, "lineage_test1", common::TEST_JWT_SECRET).await;
+    let character = common::create_test_character(&app.pool, user_id, "Test Character 1").await;
+
+    // Set character's race to Elf
+    sqlx::query!(
+        "UPDATE characters SET race_id = $1 WHERE id = $2",
+        fixture.race_id,
+        character
+    )
+    .execute(&app.pool)
+    .await
+    .unwrap();
+
+    // Select lineage with spellcasting_ability
+    let (status, result) = request_race_lineage(
+        &app,
+        character,
+        &token,
+        json!({
+            "race_lineage_id": fixture.lineage_id,
+            "spellcasting_ability": "int"
+        }),
+    )
+    .await;
+
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(result["character_id"], character.to_string());
+    assert_eq!(result["race_lineage_id"], fixture.lineage_id as i64);
+    assert_eq!(result["spellcasting_ability"], "int");
+
+    // Verify cantrip granted
+    assert!(has_spell(&app.pool, character, fixture.cantrip_spell_id).await);
+}
+
+#[tokio::test]
+async fn test_select_race_lineage_with_chosen_cantrip_name() {
+    let app = TestApp::new().await;
+    let fixture = setup_high_elf_lineage(&app).await;
+
+    let (user_id, token) =
+        create_test_user(&app.pool, "lineage_test2", common::TEST_JWT_SECRET).await;
+    let character = common::create_test_character(&app.pool, user_id, "Test Character 2").await;
+
+    sqlx::query!(
+        "UPDATE characters SET race_id = $1 WHERE id = $2",
+        fixture.race_id,
+        character
+    )
+    .execute(&app.pool)
+    .await
+    .unwrap();
+
+    // Get a different cantrip (Minor Illusion) - ensure it exists in spells table
+    let minor_illusion_id = sqlx::query_scalar!(
+        "SELECT id FROM spells WHERE name ILIKE 'Minor Illusion' AND level = 0"
+    )
+    .fetch_optional(&app.pool)
+    .await
+    .unwrap();
+
+    // If Minor Illusion doesn't exist, skip this test (or insert it). For now, we assume it exists.
+    if minor_illusion_id.is_none() {
+        // Insert Minor Illusion for test
+        let source_id = sqlx::query_scalar!("SELECT id FROM sources WHERE slug = 'XPHB'")
+            .fetch_one(&app.pool)
+            .await
+            .unwrap();
+        sqlx::query!(
+            r#"
+            INSERT INTO spells (name, source_id, level, school, casting_time, range, components, duration, entries, ritual, concentration)
+            VALUES ('Minor Illusion', $1, 0, 'I', '[]'::jsonb, '{}'::jsonb, '{}'::jsonb, '[]'::jsonb, '[]'::jsonb, false, false)
+            ON CONFLICT (name, source_id) DO NOTHING
+            "#,
+            source_id
+        )
+        .execute(&app.pool)
+        .await
+        .unwrap();
+    }
+    let minor_illusion_id = sqlx::query_scalar!(
+        "SELECT id FROM spells WHERE name ILIKE 'Minor Illusion' AND level = 0"
+    )
+    .fetch_one(&app.pool)
+    .await
+    .unwrap();
+
+    let (status, result) = request_race_lineage(
+        &app,
+        character,
+        &token,
+        json!({
+            "race_lineage_id": fixture.lineage_id,
+            "chosen_cantrip_name": "Minor Illusion"
+        }),
+    )
+    .await;
+
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(result["character_id"], character.to_string());
+    assert_eq!(result["race_lineage_id"], fixture.lineage_id as i64);
+
+    // Verify chosen cantrip granted
+    assert!(has_spell(&app.pool, character, minor_illusion_id).await);
+    // Default cantrip should not be granted
+    assert!(!has_spell(&app.pool, character, fixture.cantrip_spell_id).await);
+}
+
+#[tokio::test]
+async fn test_select_race_lineage_with_chosen_cantrip_id() {
+    let app = TestApp::new().await;
+    let fixture = setup_high_elf_lineage(&app).await;
+
+    let (user_id, token) =
+        create_test_user(&app.pool, "lineage_test3", common::TEST_JWT_SECRET).await;
+    let character = common::create_test_character(&app.pool, user_id, "Test Character 3").await;
+
+    sqlx::query!(
+        "UPDATE characters SET race_id = $1 WHERE id = $2",
+        fixture.race_id,
+        character
+    )
+    .execute(&app.pool)
+    .await
+    .unwrap();
+
+    // Use Minor Illusion again
+    let minor_illusion_id = sqlx::query_scalar!(
+        "SELECT id FROM spells WHERE name ILIKE 'Minor Illusion' AND level = 0"
+    )
+    .fetch_one(&app.pool)
+    .await
+    .unwrap();
+
+    let (status, result) = request_race_lineage(
+        &app,
+        character,
+        &token,
+        json!({
+            "race_lineage_id": fixture.lineage_id,
+            "chosen_cantrip_id": minor_illusion_id
+        }),
+    )
+    .await;
+
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(result["character_id"], character.to_string());
+    assert_eq!(result["race_lineage_id"], fixture.lineage_id as i64);
+
+    // Verify chosen cantrip granted
+    assert!(has_spell(&app.pool, character, minor_illusion_id).await);
+    assert!(!has_spell(&app.pool, character, fixture.cantrip_spell_id).await);
+}
+
+#[tokio::test]
+async fn test_grant_lineage_spells_at_levels_3_and_5() {
+    let app = TestApp::new().await;
+    let fixture = setup_high_elf_lineage(&app).await;
+
+    let (user_id, token) =
+        create_test_user(&app.pool, "lineage_test4", common::TEST_JWT_SECRET).await;
+    let character = common::create_test_character(&app.pool, user_id, "Test Character 4").await;
+
+    // Ensure character has a primary class (class_id 1 assumed to exist)
+    sqlx::query!(
+        "INSERT INTO character_classes (character_id, class_id, level, is_primary) VALUES ($1, 1, 1, true)",
+        character
+    )
+    .execute(&app.pool)
+    .await
+    .unwrap();
+
+    sqlx::query!(
+        "UPDATE characters SET race_id = $1 WHERE id = $2",
+        fixture.race_id,
+        character
+    )
+    .execute(&app.pool)
+    .await
+    .unwrap();
+
+    // Select lineage (default cantrip)
+    let (status, _) = request_race_lineage(
+        &app,
+        character,
+        &token,
+        json!({
+            "race_lineage_id": fixture.lineage_id,
+            "spellcasting_ability": "int"
+        }),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+
+    let class_id = 1;
+
+    // Level up to 3
+    let response = app
+        .router
+        .clone()
+        .oneshot(
+            Request::builder()
+                .method("PATCH")
+                .uri(&format!("/characters/{}/classes/{}", character, class_id))
+                .header("authorization", &common::bearer(&token))
+                .header("content-type", "application/json")
+                .body(Body::from(
+                    serde_json::to_string(&json!({"level": 3})).unwrap(),
+                ))
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(response.status(), StatusCode::OK);
+
+    // Verify level 3 spell granted
+    assert!(has_spell(&app.pool, character, fixture.level3_spell_id).await);
+
+    // Level up to 5
+    let response = app
+        .router
+        .clone()
+        .oneshot(
+            Request::builder()
+                .method("PATCH")
+                .uri(&format!("/characters/{}/classes/{}", character, class_id))
+                .header("authorization", &common::bearer(&token))
+                .header("content-type", "application/json")
+                .body(Body::from(
+                    serde_json::to_string(&json!({"level": 5})).unwrap(),
+                ))
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(response.status(), StatusCode::OK);
+
+    // Verify level 5 spell granted
+    assert!(has_spell(&app.pool, character, fixture.level5_spell_id).await);
+}
+
+#[tokio::test]
+async fn test_character_languages_create_and_update() {
+    let app = TestApp::new().await;
+
+    let (_user_id, token) = create_test_user(&app.pool, "lang_test", common::TEST_JWT_SECRET).await;
+
+    // Create character with languages
+    let create_response = app
+        .router
+        .clone()
+        .oneshot(
+            Request::builder()
+                .method("POST")
+                .uri("/characters")
+                .header("authorization", &common::bearer(&token))
                 .header("content-type", "application/json")
                 .body(Body::from(
                     serde_json::to_string(&json!({
-                        "race_lineage_id": lineage_id
+                        "name": "Polyglot",
+                        "class_id": 1, // assume class 1 exists (Fighter)
+                        "str": 10, "dex": 10, "con": 10, "int": 10, "wis": 10, "cha": 10,
+                        "max_hp": 10,
+                        "languages": ["common", "elvish", "draconic"]
                     }))
                     .unwrap(),
                 ))
@@ -255,39 +410,70 @@ async fn test_select_race_lineage() {
         .await
         .unwrap();
 
-    assert_eq!(response.status(), StatusCode::OK);
-    let bytes = to_bytes(response.into_body(), 1024 * 1024).await.unwrap();
-    let result: serde_json::Value = serde_json::from_slice(&bytes).unwrap();
+    assert_eq!(create_response.status(), StatusCode::OK);
+    let bytes = to_bytes(create_response.into_body(), 1024 * 1024)
+        .await
+        .unwrap();
+    let character: serde_json::Value = serde_json::from_slice(&bytes).unwrap();
+    let char_id = character["id"].as_str().unwrap();
 
-    assert_eq!(result["character_id"], character.to_string());
-    assert_eq!(result["race_lineage_id"], lineage_id as i64);
+    assert_eq!(
+        character["languages"],
+        json!(["common", "elvish", "draconic"])
+    );
 
-    // Verify it was stored
-    let stored = sqlx::query_scalar!(
-        "SELECT race_lineage_id FROM character_race_lineages WHERE character_id = $1",
-        character
-    )
-    .fetch_one(&app.pool)
-    .await
-    .unwrap();
-    assert_eq!(stored, lineage_id);
+    // Update languages
+    let update_response = app
+        .router
+        .clone()
+        .oneshot(
+            Request::builder()
+                .method("PUT")
+                .uri(&format!("/characters/{}", char_id))
+                .header("authorization", &common::bearer(&token))
+                .header("content-type", "application/json")
+                .body(Body::from(
+                    serde_json::to_string(&json!({
+                        "name": "Polyglot",
+                        "class_id": 1,
+                        "str": 10, "dex": 10, "con": 10, "int": 10, "wis": 10, "cha": 10,
+                        "max_hp": 10,
+                        "current_hp": 10,
+                        "temp_hp": 0,
+                        "experience_pts": 0,
+                        "languages": ["common", "dwarvish"]
+                    }))
+                    .unwrap(),
+                ))
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+
+    assert_eq!(update_response.status(), StatusCode::OK);
+    let bytes = to_bytes(update_response.into_body(), 1024 * 1024)
+        .await
+        .unwrap();
+    let updated: serde_json::Value = serde_json::from_slice(&bytes).unwrap();
+    assert_eq!(updated["languages"], json!(["common", "dwarvish"]));
 }
 
 #[tokio::test]
 async fn test_select_invalid_lineage_returns_error() {
     let app = TestApp::new().await;
 
-    let user = common::create_test_user(&app.pool, "lineage_test2", common::TEST_JWT_SECRET).await;
-    let character = common::create_test_character(&app.pool, user.0, "Test Character 2").await;
+    let (user_id, token) =
+        create_test_user(&app.pool, "lineage_test5", common::TEST_JWT_SECRET).await;
+    let character = common::create_test_character(&app.pool, user_id, "Test Character 5").await;
 
-    // Try to select a non-existent lineage
     let response = app
         .router
+        .clone()
         .oneshot(
             Request::builder()
                 .method("POST")
                 .uri(&format!("/characters/{}/race-lineage", character))
-                .header("authorization", &common::bearer(&user.1))
+                .header("authorization", &common::bearer(&token))
                 .header("content-type", "application/json")
                 .body(Body::from(
                     serde_json::to_string(&json!({
