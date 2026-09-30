@@ -459,6 +459,60 @@ async fn test_character_languages_create_and_update() {
 }
 
 #[tokio::test]
+async fn test_select_race_lineage_retroactively_grants_spells_for_higher_level_character() {
+    let app = TestApp::new().await;
+    let fixture = setup_high_elf_lineage(&app).await;
+
+    let (user_id, token) =
+        create_test_user(&app.pool, "lineage_test6", common::TEST_JWT_SECRET).await;
+    let character = common::create_test_character(&app.pool, user_id, "Test Character 6").await;
+
+    // Create character with class at level 3 (before selecting lineage)
+    // This simulates a character that was created in character builder at level 3+
+    sqlx::query!(
+        "INSERT INTO character_classes (character_id, class_id, level, is_primary) VALUES ($1, 1, 3, true)",
+        character
+    )
+    .execute(&app.pool)
+    .await
+    .unwrap();
+
+    sqlx::query!(
+        "UPDATE characters SET race_id = $1 WHERE id = $2",
+        fixture.race_id,
+        character
+    )
+    .execute(&app.pool)
+    .await
+    .unwrap();
+
+    // Select lineage (should immediately grant both cantrip and level 3 spell)
+    let (status, result) = request_race_lineage(
+        &app,
+        character,
+        &token,
+        json!({
+            "race_lineage_id": fixture.lineage_id,
+            "spellcasting_ability": "int"
+        }),
+    )
+    .await;
+
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(result["character_id"], character.to_string());
+    assert_eq!(result["race_lineage_id"], fixture.lineage_id as i64);
+
+    // Verify cantrip (level 1) is granted
+    assert!(has_spell(&app.pool, character, fixture.cantrip_spell_id).await);
+
+    // Verify level 3 spell is granted (retroactive)
+    assert!(has_spell(&app.pool, character, fixture.level3_spell_id).await);
+
+    // Level 5 spell should NOT be granted yet (character level is only 3)
+    assert!(!has_spell(&app.pool, character, fixture.level5_spell_id).await);
+}
+
+#[tokio::test]
 async fn test_select_invalid_lineage_returns_error() {
     let app = TestApp::new().await;
 

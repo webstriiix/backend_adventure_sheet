@@ -125,6 +125,9 @@ pub async fn add_character_class(
     .execute(&state.db)
     .await?;
 
+    // Grant lineage spells if applicable
+    super::race_lineage::grant_lineage_spells_for_character(&state.db, character_id).await?;
+
     // Refetch in case they needed to see updated logic
     let character = sqlx::query_as!(
         Character,
@@ -213,8 +216,7 @@ pub async fn update_character_class(
     }
 
     // Grant lineage spells if total level reaches 3 or 5
-    let new_total_level = (other_levels + payload.level as i64) as i32;
-    super::grant_lineage_spell_at_level(&state.db, character_id, new_total_level).await?;
+    super::race_lineage::grant_lineage_spells_for_character(&state.db, character_id).await?;
 
     // Return the updated character
     let character = sqlx::query_as!(
