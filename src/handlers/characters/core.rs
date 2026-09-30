@@ -419,6 +419,12 @@ pub async fn update_character(
 
     tracing::info!(character_id = %updated.id, "Updated Stats for character");
 
+    // NEW: Grant lineage spells if level changed or newly assigned
+    let _ = crate::handlers::characters::race_lineage::grant_lineage_spells_for_character(
+        &state.db, updated.id,
+    )
+    .await;
+
     let character = sqlx::query_as!(
         Character,
         r#"

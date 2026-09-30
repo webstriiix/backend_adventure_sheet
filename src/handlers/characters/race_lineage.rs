@@ -99,6 +99,9 @@ pub async fn select_race_lineage(
         insert_prepared_spell(&state.db, character_id, spell_id).await?;
     }
 
+    // NEW: Grant other lineage spells (level 3, 5) if character is already higher level
+    grant_lineage_spells_for_character(&state.db, character_id).await?;
+
     Ok(Json(result))
 }
 
@@ -178,12 +181,19 @@ async fn insert_prepared_spell(pool: &PgPool, character_id: Uuid, spell_id: i32)
     Ok(())
 }
 
-/// Grant lineage spell at specific level (3 or 5) for selected lineage
-pub async fn grant_lineage_spell_at_level(
-    pool: &PgPool,
-    character_id: Uuid,
-    level: i32,
-) -> anyhow::Result<()> {
+/// Grants all lineage spells unlocked by the character's total level (Levels 1, 3, 5).
+pub async fn grant_lineage_spells_for_character(pool: &PgPool, character_id: Uuid) -> Result<()> {
+    // 1. Fetch total character level
+    let total_level_record = sqlx::query!(
+        "SELECT COALESCE(SUM(level), 0)::int as total_level FROM character_classes WHERE character_id = $1",
+        character_id
+    )
+    .fetch_one(pool)
+    .await?;
+
+    let total_level = total_level_record.total_level.unwrap_or(1).max(1);
+
+    // 2. Fetch character race lineage
     let char_lineage = sqlx::query_as!(
         crate::models::race_lineages::CharacterRaceLineage,
         "SELECT * FROM character_race_lineages WHERE character_id = $1",
@@ -197,49 +207,71 @@ pub async fn grant_lineage_spell_at_level(
         None => return Ok(()),
     };
 
+    // 3. Fetch lineage details
     let lineage = sqlx::query_as!(
         crate::models::race_lineages::RaceLineage,
         "SELECT * FROM race_lineages WHERE id = $1",
         lineage_id
     )
     .fetch_optional(pool)
-    .await?;
+    .await?
+    .ok_or_else(|| AppError::Internal(anyhow::anyhow!("Race lineage not found")))?;
 
-    let lineage = match lineage {
-        Some(l) => l,
-        None => return Ok(()),
-    };
-
+    // 4. Grant spells based on level (Level 3 and Level 5 innate spells)
     if let Some(spell_data) = &lineage.spell_data {
-        let spell_name_key = format!("level_{}_spell", level);
-        let spell_name = spell_data
-            .get(&spell_name_key)
-            .and_then(|v| v.as_str())
-            .unwrap_or("");
-
-        if !spell_name.is_empty() {
-            let spell = sqlx::query_scalar!(
-                "SELECT id FROM spells WHERE name ILIKE $1 LIMIT 1",
-                spell_name
-            )
-            .fetch_optional(pool)
-            .await?;
-
-            if let Some(spell_id) = spell {
-                sqlx::query!(
-                    r#"
-                    INSERT INTO character_spells (character_id, spell_id, is_prepared)
-                    VALUES ($1, $2, true)
-                    ON CONFLICT (character_id, spell_id) DO UPDATE SET is_prepared = true
-                    "#,
-                    character_id,
-                    spell_id
-                )
-                .execute(pool)
-                .await?;
+        // Level 3 spell
+        if total_level >= 3 {
+            if let Some(spell_name) = spell_data.get("level_3_spell").and_then(|v| v.as_str()) {
+                let _ = grant_single_lineage_spell(pool, character_id, spell_name).await;
+            }
+        }
+        // Level 5 spell
+        if total_level >= 5 {
+            if let Some(spell_name) = spell_data.get("level_5_spell").and_then(|v| v.as_str()) {
+                let _ = grant_single_lineage_spell(pool, character_id, spell_name).await;
             }
         }
     }
 
     Ok(())
+}
+
+async fn grant_single_lineage_spell(
+    pool: &PgPool,
+    character_id: Uuid,
+    spell_name: &str,
+) -> Result<()> {
+    let spell_id = sqlx::query_scalar!(
+        "SELECT id FROM spells WHERE name ILIKE $1 LIMIT 1",
+        spell_name
+    )
+    .fetch_optional(pool)
+    .await?
+    .ok_or_else(|| AppError::Internal(anyhow::anyhow!("Spell '{}' not found", spell_name)))?;
+
+    sqlx::query!(
+        r#"
+        INSERT INTO character_spells (character_id, spell_id, is_prepared)
+        VALUES ($1, $2, true)
+        ON CONFLICT (character_id, spell_id) DO UPDATE SET is_prepared = true
+        "#,
+        character_id,
+        spell_id
+    )
+    .execute(pool)
+    .await?;
+
+    Ok(())
+}
+
+/// Grant lineage spell at specific level (3 or 5) for selected lineage
+/// Kept as a backward-compatible wrapper (see grant_lineage_spells_for_character)
+#[allow(dead_code)]
+#[deprecated(note = "Use grant_lineage_spells_for_character instead")]
+pub async fn grant_lineage_spell_at_level(
+    pool: &PgPool,
+    character_id: Uuid,
+    _level: i32,
+) -> Result<()> {
+    grant_lineage_spells_for_character(pool, character_id).await
 }
