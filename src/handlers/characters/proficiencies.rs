@@ -87,7 +87,7 @@ pub async fn add_character_proficiency(
         ));
     }
 
-    // === VALIDASI REPLACEMENT 2024: Cek duplikasi skill ===
+    // === 2024 REPLACEMENT VALIDATION: Check for duplicate skill ===
     if category == "skill" {
         let existing = sqlx::query!(
             "SELECT id, name, proficiency_type FROM character_proficiencies \
@@ -100,7 +100,7 @@ pub async fn add_character_proficiency(
 
         if let Some(existing_row) = existing {
             return Err(AppError::Conflict(format!(
-                "DUPLICATE_SKILL_REPLACEMENT_REQUIRED: Skill '{}' sudah dimiliki (type: {}). Pilih skill lain sebagai replacement sesuai aturan 2024.",
+                "DUPLICATE_SKILL_REPLACEMENT_REQUIRED: Skill '{}' is already known (type: {}). Pick another skill as a replacement per the 2024 rules.",
                 existing_row.name, existing_row.proficiency_type
             )));
         }
@@ -169,7 +169,7 @@ pub async fn add_character_proficiencies_batch(
             .trim()
             .to_lowercase();
 
-        // Validasi input
+        // Validate input
         if category != "saving_throw" && category != "skill" {
             continue;
         }
@@ -182,7 +182,7 @@ pub async fn add_character_proficiencies_batch(
             continue;
         }
 
-        // Skip duplikat skill (replacement ditangani frontend)
+        // Skip duplicate skill (replacement handled by frontend)
         if category == "skill" {
             let existing = sqlx::query!(
                 "SELECT id FROM character_proficiencies \

@@ -6,17 +6,17 @@ pub struct HomebrewClassInput {
     pub name: String,
     pub source_slug: String,
     pub source_name: String,
-    pub description: String, // Teks mentah dari user
+    pub description: String, // Raw text from the user
     pub hit_die: u8,
     pub primary_ability: Vec<String>, // ["intelligence", "dexterity"]
     pub saves: Vec<String>,           // ["intelligence", "wisdom"]
     pub armor: Vec<String>,           // ["light", "medium"]
     pub weapons: Vec<String>,         // ["simple", "rapier", "shortsword"]
     pub skills: Vec<String>,          // ["history", "insight", "investigation", ...]
-    pub skill_choices: u8,            // Berapa skill yang dipilih
+    pub skill_choices: u8,            // How many skills are chosen
     pub subclass_level: u8,           // Level subclass (default 3)
     pub subclass_title: String,       // "Tactician Subclass"
-    pub features_text: String,        // Teks fitur per level (parsing manual/heuristic)
+    pub features_text: String,        // Feature text per level (manual/heuristic parsing)
     pub spellcasting: Option<SpellcastingInfo>,
 }
 
@@ -29,8 +29,8 @@ pub struct SpellcastingInfo {
 }
 
 pub fn parse_homebrew_class_to_json(input: HomebrewClassInput) -> Result<Value> {
-    // TODO: Implementasi parsing heuristik dari teks ke struktur 5etools
-    // Gunakan regex, keyword matching, dan aturan D&D 2024 untuk ekstrak:
+    // TODO: Implement heuristic parsing from text to the 5etools structure
+    // Use regex, keyword matching, and the D&D 2024 rules to extract:
     // - class table (level, features, prof bonus, spell slots)
     // - features per level (name, level, entries)
     // - subclass features
@@ -38,7 +38,7 @@ pub fn parse_homebrew_class_to_json(input: HomebrewClassInput) -> Result<Value> 
     // - starting equipment
     // - skill choices
 
-    // Contoh output minimal:
+    // Minimal example output:
     Ok(json!({
         "name": input.name,
         "source": input.source_slug,
@@ -57,10 +57,10 @@ pub fn parse_homebrew_class_to_json(input: HomebrewClassInput) -> Result<Value> 
             "from": input.skills,
             "type": "skill"
         }],
-        "startingEquipment": json!({ "defaultData": [] }), // TODO: parse dari teks
+        "startingEquipment": json!({ "defaultData": [] }), // TODO: parse from text
         "multiclassRequirements": null,
-        "classTableGroups": [], // TODO: parse dari features_text
+        "classTableGroups": [], // TODO: parse from features_text
         "subclassTitle": input.subclass_title,
-        "features": [], // TODO: parse dari features_text
+        "features": [], // TODO: parse from features_text
     }))
 }
