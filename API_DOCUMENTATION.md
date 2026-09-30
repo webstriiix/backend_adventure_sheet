@@ -1897,7 +1897,7 @@ Notes:
 ## Character Proficiencies - Skill Validation & Batching (Auth Required)
 
 ### `GET /characters/{id}/proficiencies/skills`
-Mengembalikan daftar nama skill (lowercase) yang sudah dimiliki karakter. Berguna untuk UI picker agar bisa menonaktifkan/disable skill yang sudah dipilih.
+Returns the list of skill names (lowercase) already known by the character. Useful for the UI picker so it can disable skills that are already selected.
 
 **Headers:**
 - `Authorization: Bearer <token>`
@@ -1912,7 +1912,7 @@ Mengembalikan daftar nama skill (lowercase) yang sudah dimiliki karakter. Bergun
 ```
 
 ### `POST /characters/{id}/proficiencies/batch`
-Menambahkan banyak profisiensi sekaligus dalam satu request. Jika ada skill yang duplikat, sistem akan meng-skip-nya tanpa memunculkan error (penanganan replacement diharapkan dilakukan oleh frontend). Hanya profisiensi yang berhasil ditambahkan yang akan dikembalikan.
+Adds multiple proficiencies at once in a single request. If a skill is a duplicate, the system skips it without raising an error (replacement handling is expected to be done by the frontend). Only proficiencies that were successfully added are returned.
 
 **Headers:**
 - `Authorization: Bearer <token>`
@@ -1938,14 +1938,14 @@ Menambahkan banyak profisiensi sekaligus dalam satu request. Jika ada skill yang
   }
 ]
 ```
-*(Catatan: "Stealth" tidak dikembalikan karena sudah dimiliki/duplikat)*
+*(Note: "Stealth" is not returned because it is already known/duplicate)*
 
-### Error Handling pada `POST /characters/{id}/proficiencies`
-Jika frontend mencoba menambahkan skill yang sudah dimiliki karakter via endpoint standar (non-batch), backend akan mengembalikan error **409 Conflict** untuk memicu aturan Replacement D&D 2024:
+### Error Handling on `POST /characters/{id}/proficiencies`
+If the frontend tries to add a skill the character already knows via the standard (non-batch) endpoint, the backend returns a **409 Conflict** error to trigger the D&D 2024 Replacement rule:
 
 **Response `409 Conflict`:**
 ```json
 {
-  "error": "DUPLICATE_SKILL_REPLACEMENT_REQUIRED: Skill 'stealth' sudah dimiliki (type: proficiency). Pilih skill lain sebagai replacement sesuai aturan 2024."
+  "error": "DUPLICATE_SKILL_REPLACEMENT_REQUIRED: Skill 'stealth' is already known (type: proficiency). Pick another skill as a replacement per the 2024 rules."
 }
 ```

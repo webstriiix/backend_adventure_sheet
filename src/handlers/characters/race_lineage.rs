@@ -38,7 +38,7 @@ pub async fn select_race_lineage(
     if let Some(ability) = &spellcasting_ability {
         if !matches!(ability.as_str(), "int" | "wis" | "cha") {
             return Err(AppError::BadRequest(
-                "spellcasting_ability harus 'int', 'wis', atau 'cha'".into(),
+                "spellcasting_ability must be 'int', 'wis', or 'cha'".into(),
             ));
         }
     }
@@ -57,7 +57,7 @@ pub async fn select_race_lineage(
     .fetch_optional(&state.db)
     .await?
     .ok_or(AppError::BadRequest(
-        "Lineage tidak valid untuk race character ini".into(),
+        "Lineage is not valid for this character's race".into(),
     ))?;
 
     // Get lineage details for potential spell granting
@@ -117,7 +117,7 @@ async fn resolve_chosen_cantrip(
         .fetch_optional(pool)
         .await?
         .ok_or_else(|| {
-            AppError::BadRequest("chosen_cantrip_id tidak ditemukan atau bukan cantrip".into())
+            AppError::BadRequest("chosen_cantrip_id not found or is not a cantrip".into())
         })?;
         return Ok(Some(spell_id));
     }
@@ -126,7 +126,7 @@ async fn resolve_chosen_cantrip(
         let name = name.trim();
         if name.is_empty() {
             return Err(AppError::BadRequest(
-                "chosen_cantrip_name tidak boleh kosong".into(),
+                "chosen_cantrip_name must not be empty".into(),
             ));
         }
 
@@ -137,7 +137,7 @@ async fn resolve_chosen_cantrip(
         .fetch_optional(pool)
         .await?
         .ok_or_else(|| {
-            AppError::BadRequest("chosen_cantrip_name tidak ditemukan atau bukan cantrip".into())
+            AppError::BadRequest("chosen_cantrip_name not found or is not a cantrip".into())
         })?;
         return Ok(Some(spell_id));
     }
