@@ -169,7 +169,7 @@ pub fn all_routes() -> Router<AppState> {
         )
         .route(
             "/characters/{id}/race-lineage",
-            post(characters::select_race_lineage),
+            post(characters::select_race_lineage).get(characters::get_character_race_lineage),
         );
 
     let admin_routes = Router::new()
