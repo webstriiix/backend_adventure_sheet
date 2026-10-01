@@ -264,6 +264,43 @@ async fn grant_single_lineage_spell(
     Ok(())
 }
 
+// GET /characters/{id}/race-lineage
+pub async fn get_character_race_lineage(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+    Path(character_id): Path<Uuid>,
+) -> Result<Json<Option<crate::models::race_lineages::CharacterRaceLineageResponse>>> {
+    let user_id = get_user_id(&headers, &state.config.jwt_secret)?;
+    verify_character_ownership(&state.db, character_id, user_id).await?;
+
+    let lineage = sqlx::query_as!(
+        crate::models::race_lineages::CharacterRaceLineageResponse,
+        r#"
+        SELECT
+            crl.id,
+            crl.character_id,
+            crl.race_lineage_id,
+            rl.lineage_name,
+            rl.lineage_type,
+            crl.spellcasting_ability,
+            rl.level_1_benefit,
+            rl.level_3_benefit,
+            rl.level_5_benefit,
+            rl.spell_data,
+            rl.ability_data,
+            crl.selected_at
+        FROM character_race_lineages crl
+        JOIN race_lineages rl ON rl.id = crl.race_lineage_id
+        WHERE crl.character_id = $1
+        "#,
+        character_id
+    )
+    .fetch_optional(&state.db)
+    .await?;
+
+    Ok(Json(lineage))
+}
+
 /// Grant lineage spell at specific level (3 or 5) for selected lineage
 /// Kept as a backward-compatible wrapper (see grant_lineage_spells_for_character)
 #[allow(dead_code)]

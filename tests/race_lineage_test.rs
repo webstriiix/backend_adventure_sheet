@@ -513,6 +513,90 @@ async fn test_select_race_lineage_retroactively_grants_spells_for_higher_level_c
 }
 
 #[tokio::test]
+async fn test_get_character_race_lineage() {
+    let app = TestApp::new().await;
+    let fixture = setup_high_elf_lineage(&app).await;
+
+    let (user_id, token) =
+        create_test_user(&app.pool, "lineage_test_get", common::TEST_JWT_SECRET).await;
+    let character = common::create_test_character(&app.pool, user_id, "Test Character Get").await;
+
+    // Character without lineage should return null
+    let response = app
+        .router
+        .clone()
+        .oneshot(
+            Request::builder()
+                .method("GET")
+                .uri(&format!("/characters/{}/race-lineage", character))
+                .header("authorization", &common::bearer(&token))
+                .header("content-type", "application/json")
+                .body(Body::from(""))
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+
+    assert_eq!(response.status(), StatusCode::OK);
+    let bytes = to_bytes(response.into_body(), 1024 * 1024).await.unwrap();
+    let json: serde_json::Value = serde_json::from_slice(&bytes).unwrap_or(json!(null));
+    assert!(
+        json.is_null(),
+        "Expected null response for character without lineage"
+    );
+
+    // Set character's race and select lineage
+    sqlx::query!(
+        "UPDATE characters SET race_id = $1 WHERE id = $2",
+        fixture.race_id,
+        character
+    )
+    .execute(&app.pool)
+    .await
+    .unwrap();
+
+    let (status, _) = request_race_lineage(
+        &app,
+        character,
+        &token,
+        json!({
+            "race_lineage_id": fixture.lineage_id,
+            "spellcasting_ability": "int"
+        }),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+
+    // GET should now return the lineage with details
+    let response = app
+        .router
+        .clone()
+        .oneshot(
+            Request::builder()
+                .method("GET")
+                .uri(&format!("/characters/{}/race-lineage", character))
+                .header("authorization", &common::bearer(&token))
+                .header("content-type", "application/json")
+                .body(Body::from(""))
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+
+    assert_eq!(response.status(), StatusCode::OK);
+    let bytes = to_bytes(response.into_body(), 1024 * 1024).await.unwrap();
+    let json: serde_json::Value = serde_json::from_slice(&bytes).unwrap();
+
+    assert_eq!(json["character_id"], character.to_string());
+    assert_eq!(json["race_lineage_id"], fixture.lineage_id as i64);
+    assert_eq!(json["lineage_name"], "High Elf");
+    assert_eq!(json["spellcasting_ability"], "int");
+    // Verify lineage type and selected_at are present
+    assert_eq!(json["lineage_type"], "elven_lineage");
+    assert!(!json["selected_at"].is_null());
+}
+
+#[tokio::test]
 async fn test_select_invalid_lineage_returns_error() {
     let app = TestApp::new().await;
 
