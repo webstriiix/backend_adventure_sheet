@@ -32,6 +32,7 @@ impl TestApp {
             database_url: db_url,
             jwt_secret: TEST_JWT_SECRET.to_string(),
             port: 8080,
+            enable_swagger: true,
         };
 
         let state = AppState {

@@ -2,6 +2,13 @@
 
 **Base URL:** `http://localhost:8080/api/v1`
 
+## Interactive Documentation & OpenAPI Specification
+
+- **Swagger UI:** `http://localhost:8080/api/v1/swagger-ui/`
+- **OpenAPI 3.0 JSON Spec:** `http://localhost:8080/api/v1/api-docs/openapi.json`
+
+*(Catatan: Swagger UI dan OpenAPI JSON spec aktif secara default pada environment development/staging, dan dinonaktifkan secara default pada production kecuali `ENABLE_SWAGGER=true`).*
+
 ## Authentication
 
 All protected endpoints require a JWT Bearer token in the `Authorization` header:

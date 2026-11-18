@@ -186,13 +186,27 @@ pub fn all_routes() -> Router<AppState> {
     let image_dir = std::env::var("IMAGE_ASSETS_DIR")
         .unwrap_or_else(|_| "adventure_sheet_json/img".to_string());
 
-    Router::new()
+    let enable_swagger = std::env::var("ENABLE_SWAGGER")
+        .map(|v| v.to_lowercase() == "true" || v == "1")
+        .unwrap_or_else(|_| {
+            let env_name = std::env::var("APP_ENV").unwrap_or_else(|_| "development".into());
+            env_name.to_lowercase() != "production"
+        });
+
+    let mut router = Router::new()
         .route("/check_health", get(check_health))
-        .merge(SwaggerUi::new("/swagger-ui").url("/api-docs/openapi.json", ApiDoc::openapi()))
         .merge(auth_routes)
         .merge(class_routes)
         .merge(compendium_routes)
         .merge(char_routes)
         .merge(admin_routes)
-        .nest_service("/images", ServeDir::new(image_dir))
+        .nest_service("/images", ServeDir::new(image_dir));
+
+    if enable_swagger {
+        router = router.merge(
+            SwaggerUi::new("/swagger-ui").url("/api-docs/openapi.json", ApiDoc::openapi()),
+        );
+    }
+
+    router
 }
