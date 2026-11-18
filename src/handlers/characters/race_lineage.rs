@@ -1,7 +1,7 @@
 use super::{get_user_id, verify_character_ownership};
 use crate::{
     db::AppState,
-    error::{AppError, Result},
+    error::{AppError, ErrorResponse, Result},
 };
 use axum::{
     Json,
@@ -12,7 +12,7 @@ use serde::Deserialize;
 use sqlx::PgPool;
 use uuid::Uuid;
 
-#[derive(Debug, Deserialize)]
+#[derive(Debug, Deserialize, utoipa::ToSchema)]
 pub struct SelectRaceLineage {
     pub race_lineage_id: i32,
     pub spellcasting_ability: Option<String>,
@@ -21,6 +21,22 @@ pub struct SelectRaceLineage {
 }
 
 // POST /characters/{id}/race-lineage
+#[utoipa::path(
+    post,
+    path = "/characters/{id}/race-lineage",
+    tag = "characters",
+    security(("bearerAuth" = [])),
+    params(
+        ("id" = Uuid, Path, description = "Character UUID")
+    ),
+    request_body = SelectRaceLineage,
+    responses(
+        (status = 200, description = "Race lineage selected and spells granted", body = crate::models::race_lineages::CharacterRaceLineage),
+        (status = 400, description = "Invalid lineage selection or ability", body = ErrorResponse),
+        (status = 401, description = "Unauthorized", body = ErrorResponse),
+        (status = 404, description = "Character not found", body = ErrorResponse)
+    )
+)]
 pub async fn select_race_lineage(
     State(state): State<AppState>,
     headers: HeaderMap,
@@ -265,6 +281,20 @@ async fn grant_single_lineage_spell(
 }
 
 // GET /characters/{id}/race-lineage
+#[utoipa::path(
+    get,
+    path = "/characters/{id}/race-lineage",
+    tag = "characters",
+    security(("bearerAuth" = [])),
+    params(
+        ("id" = Uuid, Path, description = "Character UUID")
+    ),
+    responses(
+        (status = 200, description = "Get selected character race lineage", body = Option<crate::models::race_lineages::CharacterRaceLineageResponse>),
+        (status = 401, description = "Unauthorized", body = ErrorResponse),
+        (status = 404, description = "Character not found", body = ErrorResponse)
+    )
+)]
 pub async fn get_character_race_lineage(
     State(state): State<AppState>,
     headers: HeaderMap,

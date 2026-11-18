@@ -1,7 +1,7 @@
 use super::{get_user_id, verify_character_ownership};
 use crate::{
     db::AppState,
-    error::{AppError, Result},
+    error::{AppError, ErrorResponse, Result},
     models::character::{
         Character, CharacterHitDice, CharacterSpellSlot, UpdateHitDice, UpdateSpellSlot,
     },
@@ -16,13 +16,28 @@ use uuid::Uuid;
 
 // ── Resource Tracking ────────────────────────────────────────────────
 
-#[derive(Debug, Deserialize)]
+#[derive(Debug, Deserialize, utoipa::ToSchema)]
 pub struct UpdateDeathSaves {
     pub successes: Option<i32>,
     pub failures: Option<i32>,
 }
 
 // PATCH /characters/:id/death-saves
+#[utoipa::path(
+    patch,
+    path = "/characters/{id}/death-saves",
+    tag = "characters",
+    security(("bearerAuth" = [])),
+    params(
+        ("id" = Uuid, Path, description = "Character UUID")
+    ),
+    request_body = UpdateDeathSaves,
+    responses(
+        (status = 200, description = "Death saves updated", body = Character),
+        (status = 401, description = "Unauthorized", body = ErrorResponse),
+        (status = 404, description = "Character not found", body = ErrorResponse)
+    )
+)]
 pub async fn update_death_saves(
     State(state): State<AppState>,
     headers: HeaderMap,
@@ -66,6 +81,20 @@ pub async fn update_death_saves(
 }
 
 // GET /characters/:id/spell-slots
+#[utoipa::path(
+    get,
+    path = "/characters/{id}/spell-slots",
+    tag = "characters",
+    security(("bearerAuth" = [])),
+    params(
+        ("id" = Uuid, Path, description = "Character UUID")
+    ),
+    responses(
+        (status = 200, description = "List expended spell slots", body = Vec<CharacterSpellSlot>),
+        (status = 401, description = "Unauthorized", body = ErrorResponse),
+        (status = 404, description = "Character not found", body = ErrorResponse)
+    )
+)]
 pub async fn get_spell_slots(
     State(state): State<AppState>,
     headers: HeaderMap,
@@ -91,6 +120,21 @@ pub async fn get_spell_slots(
 }
 
 // GET /characters/:id/spell-slots/:level
+#[utoipa::path(
+    get,
+    path = "/characters/{id}/spell-slots/{level}",
+    tag = "characters",
+    security(("bearerAuth" = [])),
+    params(
+        ("id" = Uuid, Path, description = "Character UUID"),
+        ("level" = i32, Path, description = "Spell slot level (1-9)")
+    ),
+    responses(
+        (status = 200, description = "Get expended count for specific slot level", body = CharacterSpellSlot),
+        (status = 401, description = "Unauthorized", body = ErrorResponse),
+        (status = 404, description = "Character not found", body = ErrorResponse)
+    )
+)]
 pub async fn get_spell_slot(
     State(state): State<AppState>,
     headers: HeaderMap,
@@ -121,6 +165,22 @@ pub async fn get_spell_slot(
 }
 
 // PATCH /characters/:id/spell-slots/:level
+#[utoipa::path(
+    patch,
+    path = "/characters/{id}/spell-slots/{level}",
+    tag = "characters",
+    security(("bearerAuth" = [])),
+    params(
+        ("id" = Uuid, Path, description = "Character UUID"),
+        ("level" = i32, Path, description = "Spell slot level (1-9)")
+    ),
+    request_body = UpdateSpellSlot,
+    responses(
+        (status = 200, description = "Updated spell slot expended count", body = CharacterSpellSlot),
+        (status = 401, description = "Unauthorized", body = ErrorResponse),
+        (status = 404, description = "Character not found", body = ErrorResponse)
+    )
+)]
 pub async fn update_spell_slots(
     State(state): State<AppState>,
     headers: HeaderMap,
@@ -150,6 +210,22 @@ pub async fn update_spell_slots(
 }
 
 // PATCH /characters/:id/hit-dice/:size
+#[utoipa::path(
+    patch,
+    path = "/characters/{id}/hit-dice/{size}",
+    tag = "characters",
+    security(("bearerAuth" = [])),
+    params(
+        ("id" = Uuid, Path, description = "Character UUID"),
+        ("size" = i32, Path, description = "Hit die size (e.g. 6, 8, 10, 12)")
+    ),
+    request_body = UpdateHitDice,
+    responses(
+        (status = 200, description = "Updated hit dice expended count", body = CharacterHitDice),
+        (status = 401, description = "Unauthorized", body = ErrorResponse),
+        (status = 404, description = "Character not found", body = ErrorResponse)
+    )
+)]
 pub async fn update_hit_dice(
     State(state): State<AppState>,
     headers: HeaderMap,
@@ -180,12 +256,12 @@ pub async fn update_hit_dice(
 
 // ── Generic Dynamic Resources ─────────────────────────────────────────
 
-#[derive(Debug, Deserialize)]
+#[derive(Debug, Deserialize, utoipa::ToSchema)]
 pub struct UpdateResourceUses {
     pub uses_remaining: i32,
 }
 
-#[derive(Debug, Serialize, sqlx::FromRow)]
+#[derive(Debug, Serialize, sqlx::FromRow, utoipa::ToSchema)]
 pub struct CharacterResourcePoolRow {
     pub character_id: Uuid,
     pub resource_name: String,
@@ -193,6 +269,22 @@ pub struct CharacterResourcePoolRow {
 }
 
 // PATCH /characters/:id/resources/:resource_name
+#[utoipa::path(
+    patch,
+    path = "/characters/{id}/resources/{resource_name}",
+    tag = "characters",
+    security(("bearerAuth" = [])),
+    params(
+        ("id" = Uuid, Path, description = "Character UUID"),
+        ("resource_name" = String, Path, description = "Resource name (e.g. sorcery_points)")
+    ),
+    request_body = UpdateResourceUses,
+    responses(
+        (status = 200, description = "Updated resource pool uses remaining", body = CharacterResourcePoolRow),
+        (status = 401, description = "Unauthorized", body = ErrorResponse),
+        (status = 404, description = "Character not found", body = ErrorResponse)
+    )
+)]
 pub async fn update_resource_uses(
     State(state): State<AppState>,
     headers: HeaderMap,

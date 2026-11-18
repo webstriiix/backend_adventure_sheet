@@ -1,7 +1,7 @@
 use super::{get_user_id, verify_character_ownership};
 use crate::{
     db::AppState,
-    error::Result,
+    error::{ErrorResponse, Result},
     models::character::{Character, ShortRestRequest},
 };
 use axum::{
@@ -12,6 +12,21 @@ use axum::{
 use uuid::Uuid;
 
 // POST /characters/:id/short-rest
+#[utoipa::path(
+    post,
+    path = "/characters/{id}/short-rest",
+    tag = "characters",
+    security(("bearerAuth" = [])),
+    params(
+        ("id" = Uuid, Path, description = "Character UUID")
+    ),
+    request_body = ShortRestRequest,
+    responses(
+        (status = 200, description = "Short rest applied; returns updated character", body = Character),
+        (status = 401, description = "Unauthorized", body = ErrorResponse),
+        (status = 404, description = "Character not found", body = ErrorResponse)
+    )
+)]
 pub async fn short_rest(
     State(state): State<AppState>,
     headers: HeaderMap,
@@ -71,6 +86,20 @@ pub async fn short_rest(
 }
 
 // POST /characters/:id/long-rest
+#[utoipa::path(
+    post,
+    path = "/characters/{id}/long-rest",
+    tag = "characters",
+    security(("bearerAuth" = [])),
+    params(
+        ("id" = Uuid, Path, description = "Character UUID")
+    ),
+    responses(
+        (status = 200, description = "Long rest applied; returns updated character", body = Character),
+        (status = 401, description = "Unauthorized", body = ErrorResponse),
+        (status = 404, description = "Character not found", body = ErrorResponse)
+    )
+)]
 pub async fn long_rest(
     State(state): State<AppState>,
     headers: HeaderMap,

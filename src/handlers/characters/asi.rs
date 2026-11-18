@@ -1,7 +1,7 @@
 use super::{get_user_id, verify_character_ownership};
 use crate::{
     db::AppState,
-    error::Result,
+    error::{ErrorResponse, Result},
     models::{
         character::{AsiChoice, AsiChoiceRequest, Character},
         feats::Feat,
@@ -16,6 +16,20 @@ use tracing;
 use uuid::Uuid;
 
 // GET /characters/:id/asi-history
+#[utoipa::path(
+    get,
+    path = "/characters/{id}/asi-history",
+    tag = "characters",
+    security(("bearerAuth" = [])),
+    params(
+        ("id" = Uuid, Path, description = "Character UUID")
+    ),
+    responses(
+        (status = 200, description = "List chosen ASIs and Feats history", body = Vec<AsiChoice>),
+        (status = 401, description = "Unauthorized", body = ErrorResponse),
+        (status = 404, description = "Character not found", body = ErrorResponse)
+    )
+)]
 pub async fn list_asi_history(
     State(state): State<AppState>,
     headers: HeaderMap,
@@ -41,6 +55,20 @@ pub async fn list_asi_history(
 }
 
 // GET /characters/:id/available-feats
+#[utoipa::path(
+    get,
+    path = "/characters/{id}/available-feats",
+    tag = "characters",
+    security(("bearerAuth" = [])),
+    params(
+        ("id" = Uuid, Path, description = "Character UUID")
+    ),
+    responses(
+        (status = 200, description = "List feats whose prerequisites the character meets", body = Vec<Feat>),
+        (status = 401, description = "Unauthorized", body = ErrorResponse),
+        (status = 404, description = "Character not found", body = ErrorResponse)
+    )
+)]
 pub async fn list_available_feats(
     State(state): State<AppState>,
     headers: axum::http::HeaderMap,
@@ -190,6 +218,22 @@ pub async fn list_available_feats(
 }
 
 // POST /characters/:id/asi-choice
+#[utoipa::path(
+    post,
+    path = "/characters/{id}/asi-choice",
+    tag = "characters",
+    security(("bearerAuth" = [])),
+    params(
+        ("id" = Uuid, Path, description = "Character UUID")
+    ),
+    request_body = AsiChoiceRequest,
+    responses(
+        (status = 200, description = "ASI or Feat choice applied", body = Character),
+        (status = 400, description = "Invalid choice or validation error", body = ErrorResponse),
+        (status = 401, description = "Unauthorized", body = ErrorResponse),
+        (status = 404, description = "Character not found", body = ErrorResponse)
+    )
+)]
 pub async fn choose_asi_or_feat(
     State(state): State<AppState>,
     headers: axum::http::HeaderMap,

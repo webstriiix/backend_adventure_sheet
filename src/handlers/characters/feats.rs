@@ -1,7 +1,7 @@
 use super::{get_user_id, verify_character_ownership};
 use crate::{
     db::AppState,
-    error::{AppError, Result},
+    error::{AppError, ErrorResponse, Result},
 };
 use axum::{
     Json,
@@ -11,7 +11,7 @@ use axum::{
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
-#[derive(Debug, Deserialize)]
+#[derive(Debug, Deserialize, utoipa::ToSchema)]
 pub struct AddCharacterFeat {
     pub feat_id: i32,
     pub chosen_ability: Option<String>,
@@ -19,7 +19,7 @@ pub struct AddCharacterFeat {
     pub gained_at_level: Option<i32>,
 }
 
-#[derive(Debug, Serialize, sqlx::FromRow)]
+#[derive(Debug, Serialize, sqlx::FromRow, utoipa::ToSchema)]
 pub struct CharacterFeatRow {
     pub id: i32,
     pub character_id: Uuid,
@@ -33,6 +33,20 @@ pub struct CharacterFeatRow {
 }
 
 // GET /characters/:id/feats
+#[utoipa::path(
+    get,
+    path = "/characters/{id}/feats",
+    tag = "characters",
+    security(("bearerAuth" = [])),
+    params(
+        ("id" = Uuid, Path, description = "Character UUID")
+    ),
+    responses(
+        (status = 200, description = "List character feats", body = Vec<CharacterFeatRow>),
+        (status = 401, description = "Unauthorized", body = ErrorResponse),
+        (status = 404, description = "Character not found", body = ErrorResponse)
+    )
+)]
 pub async fn list_character_feats(
     State(state): State<AppState>,
     headers: HeaderMap,
@@ -53,6 +67,21 @@ pub async fn list_character_feats(
 }
 
 // POST /characters/:id/feats
+#[utoipa::path(
+    post,
+    path = "/characters/{id}/feats",
+    tag = "characters",
+    security(("bearerAuth" = [])),
+    params(
+        ("id" = Uuid, Path, description = "Character UUID")
+    ),
+    request_body = AddCharacterFeat,
+    responses(
+        (status = 200, description = "Feat added to character", body = CharacterFeatRow),
+        (status = 401, description = "Unauthorized", body = ErrorResponse),
+        (status = 404, description = "Character or feat not found", body = ErrorResponse)
+    )
+)]
 pub async fn add_character_feat(
     State(state): State<AppState>,
     headers: HeaderMap,
@@ -102,6 +131,21 @@ pub async fn add_character_feat(
 }
 
 // DELETE /characters/:id/feats/:feat_id
+#[utoipa::path(
+    delete,
+    path = "/characters/{id}/feats/{feat_id}",
+    tag = "characters",
+    security(("bearerAuth" = [])),
+    params(
+        ("id" = Uuid, Path, description = "Character UUID"),
+        ("feat_id" = i32, Path, description = "Feat ID")
+    ),
+    responses(
+        (status = 204, description = "Character feat removed"),
+        (status = 401, description = "Unauthorized", body = ErrorResponse),
+        (status = 404, description = "Character or feat not found", body = ErrorResponse)
+    )
+)]
 pub async fn remove_character_feat(
     State(state): State<AppState>,
     headers: HeaderMap,
@@ -125,12 +169,28 @@ pub async fn remove_character_feat(
     Ok(StatusCode::NO_CONTENT)
 }
 
-#[derive(Debug, Deserialize)]
+#[derive(Debug, Deserialize, utoipa::ToSchema)]
 pub struct UpdateFeatureUses {
     pub uses_remaining: i32,
 }
 
 // PATCH /characters/:id/features/:feat_id
+#[utoipa::path(
+    patch,
+    path = "/characters/{id}/features/{feat_id}",
+    tag = "characters",
+    security(("bearerAuth" = [])),
+    params(
+        ("id" = Uuid, Path, description = "Character UUID"),
+        ("feat_id" = i32, Path, description = "Feat ID")
+    ),
+    request_body = UpdateFeatureUses,
+    responses(
+        (status = 200, description = "Feature uses updated", body = CharacterFeatRow),
+        (status = 401, description = "Unauthorized", body = ErrorResponse),
+        (status = 404, description = "Character or feat not found", body = ErrorResponse)
+    )
+)]
 pub async fn update_feature_uses(
     State(state): State<AppState>,
     headers: HeaderMap,

@@ -1,6 +1,9 @@
 use super::{get_user_id, verify_character_ownership};
 use crate::models::action::{ActionItem, ActionPayload};
-use crate::{db::AppState, error::Result};
+use crate::{
+    db::AppState,
+    error::{ErrorResponse, Result},
+};
 use axum::{
     Json,
     extract::{Path, State},
@@ -14,6 +17,20 @@ struct ActionFileData {
     action: Vec<serde_json::Value>,
 }
 
+#[utoipa::path(
+    get,
+    path = "/characters/{id}/actions",
+    tag = "characters",
+    security(("bearerAuth" = [])),
+    params(
+        ("id" = Uuid, Path, description = "Character UUID")
+    ),
+    responses(
+        (status = 200, description = "Aggregated character actions grouped by category", body = ActionPayload),
+        (status = 401, description = "Unauthorized", body = ErrorResponse),
+        (status = 404, description = "Character not found", body = ErrorResponse)
+    )
+)]
 pub async fn get_character_actions(
     State(state): State<AppState>,
     headers: HeaderMap,

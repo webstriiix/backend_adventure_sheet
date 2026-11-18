@@ -1,5 +1,6 @@
 use crate::{
     db::AppState,
+    docs::ApiDoc,
     handlers::{admin, auth, characters, classes, compendium},
 };
 use axum::{
@@ -7,6 +8,8 @@ use axum::{
     routing::{delete, get, patch, post, put},
 };
 use tower_http::services::ServeDir;
+use utoipa::OpenApi;
+use utoipa_swagger_ui::SwaggerUi;
 
 async fn check_health() -> &'static str {
     "Server Good"
@@ -185,6 +188,7 @@ pub fn all_routes() -> Router<AppState> {
 
     Router::new()
         .route("/check_health", get(check_health))
+        .merge(SwaggerUi::new("/swagger-ui").url("/api-docs/openapi.json", ApiDoc::openapi()))
         .merge(auth_routes)
         .merge(class_routes)
         .merge(compendium_routes)

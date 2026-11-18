@@ -1,7 +1,7 @@
 use super::{get_user_id, verify_character_ownership};
 use crate::{
     db::AppState,
-    error::{AppError, Result},
+    error::{AppError, ErrorResponse, Result},
 };
 use axum::{
     Json,
@@ -11,18 +11,18 @@ use axum::{
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
-#[derive(Debug, Deserialize)]
+#[derive(Debug, Deserialize, utoipa::ToSchema)]
 pub struct AddCharacterSpell {
     pub spell_id: i32,
     pub is_prepared: Option<bool>,
 }
 
-#[derive(Debug, Deserialize)]
+#[derive(Debug, Deserialize, utoipa::ToSchema)]
 pub struct UpdateCharacterSpell {
     pub is_prepared: bool,
 }
 
-#[derive(Debug, Serialize, sqlx::FromRow)]
+#[derive(Debug, Serialize, sqlx::FromRow, utoipa::ToSchema)]
 pub struct CharacterSpellRow {
     pub character_id: Uuid,
     pub spell_id: i32,
@@ -30,6 +30,20 @@ pub struct CharacterSpellRow {
 }
 
 // GET /characters/:id/spells
+#[utoipa::path(
+    get,
+    path = "/characters/{id}/spells",
+    tag = "characters",
+    security(("bearerAuth" = [])),
+    params(
+        ("id" = Uuid, Path, description = "Character UUID")
+    ),
+    responses(
+        (status = 200, description = "List character spells", body = Vec<CharacterSpellRow>),
+        (status = 401, description = "Unauthorized", body = ErrorResponse),
+        (status = 404, description = "Character not found", body = ErrorResponse)
+    )
+)]
 pub async fn list_character_spells(
     State(state): State<AppState>,
     headers: HeaderMap,
@@ -50,6 +64,21 @@ pub async fn list_character_spells(
 }
 
 // POST /characters/:id/spells
+#[utoipa::path(
+    post,
+    path = "/characters/{id}/spells",
+    tag = "characters",
+    security(("bearerAuth" = [])),
+    params(
+        ("id" = Uuid, Path, description = "Character UUID")
+    ),
+    request_body = AddCharacterSpell,
+    responses(
+        (status = 200, description = "Spell added to character", body = CharacterSpellRow),
+        (status = 401, description = "Unauthorized", body = ErrorResponse),
+        (status = 404, description = "Character or spell not found", body = ErrorResponse)
+    )
+)]
 pub async fn add_character_spell(
     State(state): State<AppState>,
     headers: HeaderMap,
@@ -77,6 +106,22 @@ pub async fn add_character_spell(
 }
 
 // PUT /characters/:id/spells/:spell_id
+#[utoipa::path(
+    put,
+    path = "/characters/{id}/spells/{spell_id}",
+    tag = "characters",
+    security(("bearerAuth" = [])),
+    params(
+        ("id" = Uuid, Path, description = "Character UUID"),
+        ("spell_id" = i32, Path, description = "Spell ID")
+    ),
+    request_body = UpdateCharacterSpell,
+    responses(
+        (status = 200, description = "Spell preparation state updated", body = CharacterSpellRow),
+        (status = 401, description = "Unauthorized", body = ErrorResponse),
+        (status = 404, description = "Character or spell not found", body = ErrorResponse)
+    )
+)]
 pub async fn update_character_spell(
     State(state): State<AppState>,
     headers: HeaderMap,
@@ -105,6 +150,21 @@ pub async fn update_character_spell(
 }
 
 // DELETE /characters/:id/spells/:spell_id
+#[utoipa::path(
+    delete,
+    path = "/characters/{id}/spells/{spell_id}",
+    tag = "characters",
+    security(("bearerAuth" = [])),
+    params(
+        ("id" = Uuid, Path, description = "Character UUID"),
+        ("spell_id" = i32, Path, description = "Spell ID")
+    ),
+    responses(
+        (status = 204, description = "Spell removed from character"),
+        (status = 401, description = "Unauthorized", body = ErrorResponse),
+        (status = 404, description = "Character or spell not found", body = ErrorResponse)
+    )
+)]
 pub async fn remove_character_spell(
     State(state): State<AppState>,
     headers: HeaderMap,

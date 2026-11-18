@@ -1,7 +1,7 @@
 use super::{get_user_id, verify_character_ownership};
 use crate::{
     db::AppState,
-    error::{AppError, Result},
+    error::{AppError, ErrorResponse, Result},
 };
 use axum::{
     Json,
@@ -11,7 +11,7 @@ use axum::{
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
-#[derive(Debug, Deserialize)]
+#[derive(Debug, Deserialize, utoipa::ToSchema)]
 pub struct AddInventoryItem {
     pub item_id: i32,
     pub quantity: Option<i32>,
@@ -20,7 +20,7 @@ pub struct AddInventoryItem {
     pub notes: Option<String>,
 }
 
-#[derive(Debug, Deserialize)]
+#[derive(Debug, Deserialize, utoipa::ToSchema)]
 pub struct UpdateInventoryItem {
     pub quantity: Option<i32>,
     pub is_equipped: Option<bool>,
@@ -28,7 +28,7 @@ pub struct UpdateInventoryItem {
     pub notes: Option<String>,
 }
 
-#[derive(Debug, Serialize, sqlx::FromRow)]
+#[derive(Debug, Serialize, sqlx::FromRow, utoipa::ToSchema)]
 pub struct CharacterInventoryRow {
     pub id: i32,
     pub character_id: Uuid,
@@ -40,6 +40,20 @@ pub struct CharacterInventoryRow {
 }
 
 // GET /characters/:id/inventory
+#[utoipa::path(
+    get,
+    path = "/characters/{id}/inventory",
+    tag = "characters",
+    security(("bearerAuth" = [])),
+    params(
+        ("id" = Uuid, Path, description = "Character UUID")
+    ),
+    responses(
+        (status = 200, description = "List character inventory items", body = Vec<CharacterInventoryRow>),
+        (status = 401, description = "Unauthorized", body = ErrorResponse),
+        (status = 404, description = "Character not found", body = ErrorResponse)
+    )
+)]
 pub async fn list_character_inventory(
     State(state): State<AppState>,
     headers: HeaderMap,
@@ -60,6 +74,21 @@ pub async fn list_character_inventory(
 }
 
 // POST /characters/:id/inventory
+#[utoipa::path(
+    post,
+    path = "/characters/{id}/inventory",
+    tag = "characters",
+    security(("bearerAuth" = [])),
+    params(
+        ("id" = Uuid, Path, description = "Character UUID")
+    ),
+    request_body = AddInventoryItem,
+    responses(
+        (status = 200, description = "Item added to character inventory", body = CharacterInventoryRow),
+        (status = 401, description = "Unauthorized", body = ErrorResponse),
+        (status = 404, description = "Character or item not found", body = ErrorResponse)
+    )
+)]
 pub async fn add_inventory_item(
     State(state): State<AppState>,
     headers: HeaderMap,
@@ -90,6 +119,22 @@ pub async fn add_inventory_item(
 }
 
 // PUT /characters/:id/inventory/:inventory_id
+#[utoipa::path(
+    put,
+    path = "/characters/{id}/inventory/{inventory_id}",
+    tag = "characters",
+    security(("bearerAuth" = [])),
+    params(
+        ("id" = Uuid, Path, description = "Character UUID"),
+        ("inventory_id" = i32, Path, description = "Inventory entry ID")
+    ),
+    request_body = UpdateInventoryItem,
+    responses(
+        (status = 200, description = "Inventory item updated", body = CharacterInventoryRow),
+        (status = 401, description = "Unauthorized", body = ErrorResponse),
+        (status = 404, description = "Character or inventory item not found", body = ErrorResponse)
+    )
+)]
 pub async fn update_inventory_item(
     State(state): State<AppState>,
     headers: HeaderMap,
@@ -125,6 +170,21 @@ pub async fn update_inventory_item(
 }
 
 // DELETE /characters/:id/inventory/:inventory_id
+#[utoipa::path(
+    delete,
+    path = "/characters/{id}/inventory/{inventory_id}",
+    tag = "characters",
+    security(("bearerAuth" = [])),
+    params(
+        ("id" = Uuid, Path, description = "Character UUID"),
+        ("inventory_id" = i32, Path, description = "Inventory entry ID")
+    ),
+    responses(
+        (status = 204, description = "Item removed from inventory"),
+        (status = 401, description = "Unauthorized", body = ErrorResponse),
+        (status = 404, description = "Character or inventory item not found", body = ErrorResponse)
+    )
+)]
 pub async fn remove_inventory_item(
     State(state): State<AppState>,
     headers: HeaderMap,

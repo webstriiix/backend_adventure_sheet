@@ -1,7 +1,7 @@
 use super::get_user_id;
 use crate::{
     db::AppState,
-    error::{AppError, Result},
+    error::{AppError, ErrorResponse, Result},
     models::character::{Character, CreateCharacter, UpdateCharacter},
 };
 use axum::{
@@ -13,6 +13,16 @@ use tracing;
 use uuid::Uuid;
 
 // GET /characters
+#[utoipa::path(
+    get,
+    path = "/characters",
+    tag = "characters",
+    security(("bearerAuth" = [])),
+    responses(
+        (status = 200, description = "List current user characters", body = Vec<Character>),
+        (status = 401, description = "Unauthorized", body = ErrorResponse)
+    )
+)]
 pub async fn list_characters(
     State(state): State<AppState>,
     headers: HeaderMap,
@@ -37,6 +47,20 @@ pub async fn list_characters(
 }
 
 // GET /characters/:id
+#[utoipa::path(
+    get,
+    path = "/characters/{id}",
+    tag = "characters",
+    security(("bearerAuth" = [])),
+    params(
+        ("id" = Uuid, Path, description = "Character UUID")
+    ),
+    responses(
+        (status = 200, description = "Character details", body = Character),
+        (status = 401, description = "Unauthorized", body = ErrorResponse),
+        (status = 404, description = "Character not found", body = ErrorResponse)
+    )
+)]
 pub async fn get_character(
     State(state): State<AppState>,
     headers: HeaderMap,
@@ -63,6 +87,18 @@ pub async fn get_character(
 }
 
 // POST /characters
+#[utoipa::path(
+    post,
+    path = "/characters",
+    tag = "characters",
+    security(("bearerAuth" = [])),
+    request_body = CreateCharacter,
+    responses(
+        (status = 200, description = "Character created successfully", body = Character),
+        (status = 400, description = "Invalid creation data", body = ErrorResponse),
+        (status = 401, description = "Unauthorized", body = ErrorResponse)
+    )
+)]
 pub async fn create_character(
     State(state): State<AppState>,
     headers: HeaderMap,
@@ -281,6 +317,22 @@ fn xp_to_level(xp: i32) -> i32 {
 }
 
 // PUT /characters/:id
+#[utoipa::path(
+    put,
+    path = "/characters/{id}",
+    tag = "characters",
+    security(("bearerAuth" = [])),
+    params(
+        ("id" = Uuid, Path, description = "Character UUID")
+    ),
+    request_body = UpdateCharacter,
+    responses(
+        (status = 200, description = "Character updated", body = Character),
+        (status = 400, description = "Bad request", body = ErrorResponse),
+        (status = 401, description = "Unauthorized", body = ErrorResponse),
+        (status = 404, description = "Character not found or access denied", body = ErrorResponse)
+    )
+)]
 pub async fn update_character(
     State(state): State<AppState>,
     headers: HeaderMap,
@@ -442,6 +494,20 @@ pub async fn update_character(
 }
 
 // DELETE /characters/:id
+#[utoipa::path(
+    delete,
+    path = "/characters/{id}",
+    tag = "characters",
+    security(("bearerAuth" = [])),
+    params(
+        ("id" = Uuid, Path, description = "Character UUID")
+    ),
+    responses(
+        (status = 204, description = "Character deleted"),
+        (status = 401, description = "Unauthorized", body = ErrorResponse),
+        (status = 404, description = "Character not found or access denied", body = ErrorResponse)
+    )
+)]
 pub async fn delete_character(
     State(state): State<AppState>,
     headers: HeaderMap,

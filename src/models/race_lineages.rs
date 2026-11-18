@@ -2,7 +2,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use uuid::Uuid;
 
-#[derive(Debug, Clone, Serialize, Deserialize, sqlx::FromRow)]
+#[derive(Debug, Clone, Serialize, Deserialize, sqlx::FromRow, utoipa::ToSchema)]
 pub struct RaceLineage {
     pub id: i32,
     pub race_id: i32,
@@ -17,7 +17,7 @@ pub struct RaceLineage {
     pub ability_data: Option<Value>,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize, sqlx::FromRow)]
+#[derive(Debug, Clone, Serialize, Deserialize, sqlx::FromRow, utoipa::ToSchema)]
 pub struct CharacterRaceLineage {
     pub id: i32,
     pub character_id: Uuid,
@@ -26,7 +26,7 @@ pub struct CharacterRaceLineage {
     pub selected_at: chrono::DateTime<chrono::Utc>,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize, sqlx::FromRow)]
+#[derive(Debug, Clone, Serialize, Deserialize, sqlx::FromRow, utoipa::ToSchema)]
 pub struct CharacterRaceLineageResponse {
     pub id: i32,
     pub character_id: Uuid,

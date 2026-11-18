@@ -1,4 +1,4 @@
-use crate::error::AppError;
+use crate::error::{AppError, ErrorResponse};
 use axum::{
     Json,
     extract::{Path, Query, State},
@@ -19,13 +19,13 @@ use crate::{
     },
 };
 
-#[derive(Debug, Deserialize)]
+#[derive(Debug, Deserialize, utoipa::IntoParams)]
 pub struct ListQuery {
     pub name: Option<String>,
     pub source: Option<String>,
 }
 
-#[derive(Debug, Deserialize)]
+#[derive(Debug, Deserialize, utoipa::IntoParams)]
 pub struct OptionalFeatureQuery {
     pub name: Option<String>,
     pub source: Option<String>,
@@ -33,6 +33,15 @@ pub struct OptionalFeatureQuery {
 }
 
 // Spells
+#[utoipa::path(
+    get,
+    path = "/spells",
+    tag = "compendium",
+    params(ListQuery),
+    responses(
+        (status = 200, description = "List spells", body = Vec<Spell>)
+    )
+)]
 pub async fn list_spells(
     State(state): State<AppState>,
     Query(q): Query<ListQuery>,
@@ -56,6 +65,15 @@ pub async fn list_spells(
 }
 
 //  Items
+#[utoipa::path(
+    get,
+    path = "/items",
+    tag = "compendium",
+    params(ListQuery),
+    responses(
+        (status = 200, description = "List items", body = Vec<Item>)
+    )
+)]
 pub async fn list_items(
     State(state): State<AppState>,
     Query(q): Query<ListQuery>,
@@ -81,6 +99,15 @@ pub async fn list_items(
 
 //  Monsters
 
+#[utoipa::path(
+    get,
+    path = "/monsters",
+    tag = "compendium",
+    params(ListQuery),
+    responses(
+        (status = 200, description = "List monsters", body = Vec<Monster>)
+    )
+)]
 pub async fn list_monsters(
     State(state): State<AppState>,
     Query(q): Query<ListQuery>,
@@ -106,6 +133,15 @@ pub async fn list_monsters(
 
 //  Races
 
+#[utoipa::path(
+    get,
+    path = "/races",
+    tag = "compendium",
+    params(ListQuery),
+    responses(
+        (status = 200, description = "List races", body = Vec<Race>)
+    )
+)]
 pub async fn list_races(
     State(state): State<AppState>,
     Query(q): Query<ListQuery>,
@@ -130,6 +166,15 @@ pub async fn list_races(
 
 //  Subraces
 
+#[utoipa::path(
+    get,
+    path = "/subraces",
+    tag = "compendium",
+    params(ListQuery),
+    responses(
+        (status = 200, description = "List subraces", body = Vec<Subrace>)
+    )
+)]
 pub async fn list_subraces(
     State(state): State<AppState>,
     Query(q): Query<ListQuery>,
@@ -156,6 +201,19 @@ pub async fn list_subraces(
 
 // Race options
 
+#[utoipa::path(
+    get,
+    path = "/races/{name}/{source}/options",
+    tag = "compendium",
+    params(
+        ("name" = String, Path, description = "Race name"),
+        ("source" = String, Path, description = "Source slug, e.g. XPHB")
+    ),
+    responses(
+        (status = 200, description = "List race options", body = Vec<crate::models::race_options::RaceOption>),
+        (status = 404, description = "Race not found", body = ErrorResponse)
+    )
+)]
 pub async fn list_race_options(
     State(state): State<AppState>,
     Path((name, source)): Path<(String, String)>,
@@ -197,6 +255,15 @@ pub async fn list_race_options(
 
 //  Backgrounds
 
+#[utoipa::path(
+    get,
+    path = "/backgrounds",
+    tag = "compendium",
+    params(ListQuery),
+    responses(
+        (status = 200, description = "List backgrounds", body = Vec<Background>)
+    )
+)]
 pub async fn list_backgrounds(
     State(state): State<AppState>,
     Query(q): Query<ListQuery>,
@@ -221,6 +288,15 @@ pub async fn list_backgrounds(
 
 // Feats
 
+#[utoipa::path(
+    get,
+    path = "/feats",
+    tag = "compendium",
+    params(ListQuery),
+    responses(
+        (status = 200, description = "List feats", body = Vec<Feat>)
+    )
+)]
 pub async fn list_feats(
     State(state): State<AppState>,
     Query(q): Query<ListQuery>,
@@ -249,6 +325,15 @@ pub async fn list_feats(
 
 // Optional Features
 
+#[utoipa::path(
+    get,
+    path = "/optional-features",
+    tag = "compendium",
+    params(OptionalFeatureQuery),
+    responses(
+        (status = 200, description = "List optional features", body = Vec<OptionalFeature>)
+    )
+)]
 pub async fn list_optional_features(
     State(state): State<AppState>,
     Query(q): Query<OptionalFeatureQuery>,
@@ -276,6 +361,17 @@ pub async fn list_optional_features(
 
 // Race Lineages
 
+#[utoipa::path(
+    get,
+    path = "/races/{race_id}/lineages",
+    tag = "compendium",
+    params(
+        ("race_id" = i32, Path, description = "Race ID")
+    ),
+    responses(
+        (status = 200, description = "List race lineages", body = Vec<crate::models::race_lineages::RaceLineage>)
+    )
+)]
 pub async fn get_race_lineages(
     State(state): State<AppState>,
     Path(race_id): Path<i32>,
