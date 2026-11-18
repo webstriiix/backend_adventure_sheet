@@ -238,6 +238,9 @@ pub async fn import_races(pool: &PgPool, data: &Value) -> anyhow::Result<()> {
 
 /// Generic parser for XPHB race lineages (table or list nested inside entries)
 pub async fn import_xphb_lineages(pool: &PgPool, data: &Value) -> anyhow::Result<()> {
+    // Ensure source exists
+    super::import_helpers::upsert_source(pool, "XPHB", false).await?;
+
     if let Some(races) = data["race"].as_array() {
         for r in races {
             let source_slug = r["source"].as_str().unwrap_or("");
@@ -248,7 +251,20 @@ pub async fn import_xphb_lineages(pool: &PgPool, data: &Value) -> anyhow::Result
             let source_id = get_source_id(pool, source_slug).await?;
             let race_id = match get_race_id(pool, race_name, source_slug).await {
                 Ok(id) => id,
-                Err(_) => continue,
+                Err(_) => {
+                    // Upsert basic race stub if not yet imported
+                    let id: i32 = sqlx::query_scalar(
+                        "INSERT INTO races (name, source_id, size, speed, ability_bonuses, entries)
+                         VALUES ($1, $2, ARRAY['M']::text[], '30'::jsonb, '[]'::jsonb, '[]'::jsonb)
+                         ON CONFLICT (name, source_id) DO UPDATE SET name = EXCLUDED.name
+                         RETURNING id",
+                    )
+                    .bind(race_name)
+                    .bind(source_id)
+                    .fetch_one(pool)
+                    .await?;
+                    id
+                }
             };
             parse_racial_lineages(pool, race_id, source_id, r, race_name).await?;
         }
