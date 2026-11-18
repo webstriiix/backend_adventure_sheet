@@ -14,4 +14,6 @@ pub struct Background {
     pub grants_bonus_feat: Option<bool>,
     pub granted_feat_id: Option<i32>,
     pub entries: Value,
+    pub image_url: Option<String>,
+    pub fluff_text: Option<String>,
 }

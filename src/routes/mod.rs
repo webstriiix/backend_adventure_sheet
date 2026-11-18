@@ -6,6 +6,7 @@ use axum::{
     Router,
     routing::{delete, get, patch, post, put},
 };
+use tower_http::services::ServeDir;
 
 async fn check_health() -> &'static str {
     "Server Good"
@@ -179,6 +180,9 @@ pub fn all_routes() -> Router<AppState> {
             post(admin::trigger_import_spell_classes),
         );
 
+    let image_dir = std::env::var("IMAGE_ASSETS_DIR")
+        .unwrap_or_else(|_| "adventure_sheet_json/img".to_string());
+
     Router::new()
         .route("/check_health", get(check_health))
         .merge(auth_routes)
@@ -186,4 +190,5 @@ pub fn all_routes() -> Router<AppState> {
         .merge(compendium_routes)
         .merge(char_routes)
         .merge(admin_routes)
+        .nest_service("/images", ServeDir::new(image_dir))
 }
