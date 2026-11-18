@@ -11,6 +11,9 @@ use axum::{
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
+// Valid categories for character proficiencies (supports D&D 2024 tools)
+const VALID_PROFICIENCY_CATEGORIES: [&str; 3] = ["saving_throw", "skill", "tool"];
+
 #[derive(Debug, Serialize, Deserialize, sqlx::FromRow)]
 pub struct CharacterProficiencyRow {
     pub id: i32,
@@ -71,9 +74,9 @@ pub async fn add_character_proficiency(
         .trim()
         .to_lowercase();
 
-    if category != "saving_throw" && category != "skill" {
+    if !VALID_PROFICIENCY_CATEGORIES.contains(&category.as_str()) {
         return Err(AppError::BadRequest(
-            "category must be 'saving_throw' or 'skill'".into(),
+            "category must be 'saving_throw', 'skill', or 'tool'".into(),
         ));
     }
 
@@ -170,7 +173,8 @@ pub async fn add_character_proficiencies_batch(
             .to_lowercase();
 
         // Validate input
-        if category != "saving_throw" && category != "skill" {
+        // Check category is valid
+        if !VALID_PROFICIENCY_CATEGORIES.contains(&category.as_str()) {
             continue;
         }
 

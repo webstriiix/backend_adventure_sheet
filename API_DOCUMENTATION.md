@@ -1803,14 +1803,18 @@ Add or update a proficiency/expertise entry. Uses upsert — if the same `(categ
 
 | Field | Type | Required | Default | Description |
 |---|---|---|---|---|
-| `category` | string | Yes | — | `"saving_throw"` or `"skill"` |
-| `name` | string | Yes | — | Lowercase name (e.g. `"athletics"`, `"wisdom"`) |
+| `category` | string | Yes | — | `"saving_throw"`, `"skill"`, or `"tool"` |
+| `name` | string | Yes | — | Lowercase name (e.g. `"athletics"`, `"wisdom"`, `"calligrapher's supplies"`) |
 | `proficiency_type` | string | No | `"proficiency"` | `"proficiency"` or `"expertise"` |
 
 **Response:** `200 OK` — Single proficiency object.
 
 **Errors:**
 - `400` — Invalid category or proficiency_type value
+
+**Notes:**
+- `tool` is used for background-granted tool proficiencies (e.g. `Calligrapher's Supplies` from the Sage background).
+- Tool proficiencies are **not** subject to the skill-duplicate/replacement rule; they are idempotent upserts.
 
 ---
 

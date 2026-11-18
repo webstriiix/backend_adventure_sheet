@@ -268,3 +268,190 @@ async fn test_ownership_denied_404() {
 
     assert_eq!(response.status(), StatusCode::NOT_FOUND);
 }
+
+#[tokio::test]
+async fn test_add_tool_proficiency_ok() {
+    let app = TestApp::new().await;
+    let (user_id, token) = create_test_user(&app.pool, "tool_test_1", TEST_JWT_SECRET).await;
+    let char_id = create_test_character(&app.pool, user_id, "ToolChar1").await;
+
+    let response = app
+        .router
+        .clone()
+        .oneshot(
+            Request::builder()
+                .method("POST")
+                .uri(format!("/characters/{}/proficiencies", char_id))
+                .header("content-type", "application/json")
+                .header("authorization", bearer(&token))
+                .body(Body::from(
+                    json!({
+                        "category": "tool",
+                        "name": "Calligrapher's Supplies",
+                        "proficiency_type": "proficiency"
+                    })
+                    .to_string(),
+                ))
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+
+    assert_eq!(response.status(), StatusCode::OK);
+    let bytes = to_bytes(response.into_body(), 1024 * 1024).await.unwrap();
+    let body: Value = serde_json::from_slice(&bytes).unwrap();
+    assert_eq!(body["name"], "calligrapher's supplies");
+    assert_eq!(body["category"], "tool");
+    assert_eq!(body["proficiency_type"], "proficiency");
+}
+
+#[tokio::test]
+async fn test_add_tool_proficiency_uppercase_is_normalized() {
+    let app = TestApp::new().await;
+    let (user_id, token) = create_test_user(&app.pool, "tool_test_2", TEST_JWT_SECRET).await;
+    let char_id = create_test_character(&app.pool, user_id, "ToolChar2").await;
+
+    let response = app
+        .router
+        .clone()
+        .oneshot(
+            Request::builder()
+                .method("POST")
+                .uri(format!("/characters/{}/proficiencies", char_id))
+                .header("content-type", "application/json")
+                .header("authorization", bearer(&token))
+                .body(Body::from(
+                    json!({
+                        "category": "TOOL",
+                        "name": "Thieves' Tools",
+                        "proficiency_type": "proficiency"
+                    })
+                    .to_string(),
+                ))
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+
+    assert_eq!(response.status(), StatusCode::OK);
+    let bytes = to_bytes(response.into_body(), 1024 * 1024).await.unwrap();
+    let body: Value = serde_json::from_slice(&bytes).unwrap();
+    assert_eq!(body["name"], "thieves' tools");
+    assert_eq!(body["category"], "tool");
+    assert_eq!(body["proficiency_type"], "proficiency");
+}
+
+#[tokio::test]
+async fn test_add_tool_proficiency_twice_is_idempotent() {
+    let app = TestApp::new().await;
+    let (user_id, token) = create_test_user(&app.pool, "tool_test_3", TEST_JWT_SECRET).await;
+    let char_id = create_test_character(&app.pool, user_id, "ToolChar3").await;
+
+    let tool_json = json!({
+        "category": "tool",
+        "name": "Poisoner's Kit",
+        "proficiency_type": "proficiency"
+    })
+    .to_string();
+
+    // First POST: Should succeed (200)
+    let res1 = app
+        .router
+        .clone()
+        .oneshot(
+            Request::builder()
+                .method("POST")
+                .uri(format!("/characters/{}/proficiencies", char_id))
+                .header("content-type", "application/json")
+                .header("authorization", bearer(&token))
+                .body(Body::from(tool_json.clone()))
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(res1.status(), StatusCode::OK);
+
+    // Second POST: Should also succeed (idempotent)
+    let res2 = app
+        .router
+        .clone()
+        .oneshot(
+            Request::builder()
+                .method("POST")
+                .uri(format!("/characters/{}/proficiencies", char_id))
+                .header("content-type", "application/json")
+                .header("authorization", bearer(&token))
+                .body(Body::from(tool_json))
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(res2.status(), StatusCode::OK);
+
+    // Verify only one row exists for this tool
+    let list_response = app
+        .router
+        .clone()
+        .oneshot(
+            Request::builder()
+                .method("GET")
+                .uri(format!("/characters/{}/proficiencies", char_id))
+                .header("authorization", bearer(&token))
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(list_response.status(), StatusCode::OK);
+    let bytes = to_bytes(list_response.into_body(), 1024 * 1024)
+        .await
+        .unwrap();
+    let body: Value = serde_json::from_slice(&bytes).unwrap();
+    let arr = body.as_array().unwrap();
+
+    // Count how many proficiencies match our tool
+    let mut tool_count = 0;
+    for item in arr {
+        if item["name"].as_str().unwrap() == "poisoner's kit"
+            && item["category"].as_str().unwrap() == "tool"
+        {
+            tool_count += 1;
+        }
+    }
+    assert_eq!(
+        tool_count, 1,
+        "Expected exactly one tool proficiency, found {}",
+        tool_count
+    );
+}
+
+#[tokio::test]
+async fn test_add_invalid_category_still_400() {
+    let app = TestApp::new().await;
+    let (user_id, token) = create_test_user(&app.pool, "tool_test_4", TEST_JWT_SECRET).await;
+    let char_id = create_test_character(&app.pool, user_id, "ToolChar4").await;
+
+    let response = app
+        .router
+        .clone()
+        .oneshot(
+            Request::builder()
+                .method("POST")
+                .uri(format!("/characters/{}/proficiencies", char_id))
+                .header("content-type", "application/json")
+                .header("authorization", bearer(&token))
+                .body(Body::from(
+                    json!({
+                        "category": "language",  // Not a valid category
+                        "name": "Common",
+                        "proficiency_type": "proficiency"
+                    })
+                    .to_string(),
+                ))
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+
+    assert_eq!(response.status(), StatusCode::BAD_REQUEST);
+}
