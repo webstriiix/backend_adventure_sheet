@@ -1,5 +1,5 @@
 -- Race options (choices available to player for a race or subrace)
-CREATE TABLE race_options (
+CREATE TABLE IF NOT EXISTS race_options (
     id SERIAL PRIMARY KEY,
     race_id INT REFERENCES races(id),
     subrace_id INT REFERENCES subraces(id),
@@ -12,13 +12,14 @@ CREATE TABLE race_options (
     UNIQUE(race_id, subrace_id, source_id, option_type)
 );
 
-CREATE INDEX idx_race_options_race_subrace ON race_options(race_id, subrace_id);
+CREATE INDEX IF NOT EXISTS idx_race_options_race_subrace ON race_options(race_id, subrace_id);
 
 -- Persist character selections for these options
-CREATE TABLE character_race_options (
+CREATE TABLE IF NOT EXISTS character_race_options (
     id SERIAL PRIMARY KEY,
     character_id UUID NOT NULL REFERENCES characters(id) ON DELETE CASCADE,
     race_option_id INT NOT NULL REFERENCES race_options(id) ON DELETE CASCADE,
     selection JSONB NOT NULL,
     UNIQUE(character_id, race_option_id)
 );
+
