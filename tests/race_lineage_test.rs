@@ -65,6 +65,23 @@ async fn setup_high_elf_lineage(app: &TestApp) -> LineageFixture {
     .await
     .unwrap();
 
+    // Ensure required spells exist in DB for test
+    sqlx::query(
+        r#"
+        INSERT INTO spells (name, source_id, level, school)
+        VALUES 
+            ('Prestidigitation', $1, 0, 'T'),
+            ('Detect Magic', $1, 1, 'D'),
+            ('Misty Step', $1, 2, 'C'),
+            ('Minor Illusion', $1, 0, 'I')
+        ON CONFLICT (name, source_id) DO NOTHING
+        "#,
+    )
+    .bind(source_id)
+    .execute(&app.pool)
+    .await
+    .unwrap();
+
     // Get spell IDs
     let cantrip_spell_id = sqlx::query_scalar!(
         "SELECT id FROM spells WHERE name ILIKE 'Prestidigitation' AND level = 0"
