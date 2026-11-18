@@ -2,7 +2,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
 /// class row from the DB
-#[derive(Debug, Serialize, Deserialize, sqlx::FromRow)]
+#[derive(Debug, Serialize, Deserialize, sqlx::FromRow, utoipa::ToSchema)]
 pub struct Class {
     pub id: i32,
     pub name: String,
@@ -25,7 +25,7 @@ pub struct Class {
 }
 
 /// One row of class_feature table
-#[derive(Debug, Serialize, Deserialize, sqlx::FromRow)]
+#[derive(Debug, Serialize, Deserialize, sqlx::FromRow, utoipa::ToSchema)]
 pub struct ClassFeature {
     pub id: i32,
     pub name: String,
@@ -37,7 +37,7 @@ pub struct ClassFeature {
 }
 
 /// subclass table
-#[derive(Debug, Serialize, Deserialize, Clone, sqlx::FromRow)]
+#[derive(Debug, Serialize, Deserialize, Clone, sqlx::FromRow, utoipa::ToSchema)]
 pub struct Subclass {
     pub id: i32,
     pub name: String,
@@ -52,7 +52,7 @@ pub struct Subclass {
 }
 
 /// Feature belonging to specific class
-#[derive(Debug, Serialize, Deserialize, Clone, sqlx::FromRow)]
+#[derive(Debug, Serialize, Deserialize, Clone, sqlx::FromRow, utoipa::ToSchema)]
 pub struct SubclassFeature {
     pub id: i32,
     pub name: String,
@@ -66,15 +66,35 @@ pub struct SubclassFeature {
 }
 
 /// Class detail view for frontend
-#[derive(Debug, Serialize, Deserialize)]
+#[derive(Debug, Serialize, Deserialize, utoipa::ToSchema)]
 pub struct ClassDetail {
     pub class: Class,
     pub features: Vec<ClassFeature>, // sorted by level
     pub subclasses: Vec<SubclassWithFeatures>,
 }
 
-#[derive(Debug, Serialize, Deserialize, Clone)]
+#[derive(Debug, Serialize, Deserialize, Clone, utoipa::ToSchema)]
 pub struct SubclassWithFeatures {
     pub subclass: Subclass,
     pub features: Vec<SubclassFeature>, // sorted by level
+}
+
+#[derive(Debug, Serialize, Deserialize, utoipa::ToSchema)]
+pub struct ClassResources {
+    pub class_name: String,
+    pub source: String,
+    pub level: i32,
+    pub channel_divinity_uses: Option<i64>,
+    pub lay_on_hands_pool: i64,
+    pub subclass_options: Vec<SubclassOption>,
+}
+
+#[derive(Debug, Serialize, Deserialize, utoipa::ToSchema)]
+pub struct SubclassOption {
+    pub subclass_feature_id: i32,
+    pub name: String,
+    pub level: i32,
+    pub subclass_short_name: String,
+    pub subclass_source: String,
+    pub entries: Value,
 }

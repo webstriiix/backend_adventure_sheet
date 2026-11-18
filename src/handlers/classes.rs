@@ -6,17 +6,26 @@ use serde::Deserialize;
 
 use crate::{
     db::AppState,
-    error::{AppError, Result},
+    error::{AppError, ErrorResponse, Result},
     models::class::*,
 };
 
-#[derive(Debug, Deserialize)]
+#[derive(Debug, Deserialize, utoipa::IntoParams)]
 pub struct ListQuery {
     pub source: Option<String>,  // filter by "PHB", "ObjimaTallGrass"
     pub edition: Option<String>, // classic or one-dnd
 }
 
 /// GET   api/v1/classes
+#[utoipa::path(
+    get,
+    path = "/classes",
+    tag = "classes",
+    params(ListQuery),
+    responses(
+        (status = 200, description = "List classes", body = Vec<Class>)
+    )
+)]
 pub async fn list_classes(
     State(state): State<AppState>,
     Query(q): Query<ListQuery>,
@@ -60,6 +69,19 @@ pub async fn list_classes(
 
 /// GET /api/v1/classes/:name/:source
 /// Returns the full class: base info + all features + all subclasses + their features
+#[utoipa::path(
+    get,
+    path = "/classes/{name}/{source}",
+    tag = "classes",
+    params(
+        ("name" = String, Path, description = "Class name"),
+        ("source" = String, Path, description = "Source slug")
+    ),
+    responses(
+        (status = 200, description = "Full class details including features and subclasses", body = ClassDetail),
+        (status = 404, description = "Class not found", body = ErrorResponse)
+    )
+)]
 pub async fn get_class_detail(
     State(state): State<AppState>,
     Path((name, source)): Path<(String, String)>,
@@ -176,7 +198,7 @@ pub async fn get_class_detail(
 
 use serde::Serialize;
 
-#[derive(Serialize)]
+#[derive(Serialize, utoipa::ToSchema)]
 pub struct SubclassOption {
     pub subclass_feature_id: i32,
     pub name: String,
@@ -186,7 +208,7 @@ pub struct SubclassOption {
     pub entries: serde_json::Value,
 }
 
-#[derive(Serialize)]
+#[derive(Serialize, utoipa::ToSchema)]
 pub struct ClassResources {
     pub class_name: String,
     pub source: String,
@@ -197,6 +219,20 @@ pub struct ClassResources {
 }
 
 /// GET /api/v1/classes/:name/:source/resources/:level
+#[utoipa::path(
+    get,
+    path = "/classes/{name}/{source}/resources/{level}",
+    tag = "classes",
+    params(
+        ("name" = String, Path, description = "Class name"),
+        ("source" = String, Path, description = "Source slug"),
+        ("level" = i32, Path, description = "Class level")
+    ),
+    responses(
+        (status = 200, description = "Class resource details for level", body = ClassResources),
+        (status = 404, description = "Class not found", body = ErrorResponse)
+    )
+)]
 pub async fn get_class_resources(
     State(state): State<AppState>,
     Path((name, source, level)): Path<(String, String, i32)>,

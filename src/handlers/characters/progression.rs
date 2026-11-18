@@ -1,7 +1,7 @@
 use super::{get_user_id, verify_character_ownership};
 use crate::{
     db::AppState,
-    error::Result,
+    error::{ErrorResponse, Result},
     models::character::{
         AsiChoice, ChoiceDetail, DecisionPoint, ProgressionManifest, WeaponMasteryChoice,
     },
@@ -15,6 +15,20 @@ use serde_json::Value;
 use uuid::Uuid;
 
 // GET /characters/:id/progression
+#[utoipa::path(
+    get,
+    path = "/characters/{id}/progression",
+    tag = "characters",
+    security(("bearerAuth" = [])),
+    params(
+        ("id" = Uuid, Path, description = "Character UUID")
+    ),
+    responses(
+        (status = 200, description = "Progression roadmap and decision points", body = ProgressionManifest),
+        (status = 401, description = "Unauthorized", body = ErrorResponse),
+        (status = 404, description = "Character not found", body = ErrorResponse)
+    )
+)]
 pub async fn get_progression(
     State(state): State<AppState>,
     headers: HeaderMap,

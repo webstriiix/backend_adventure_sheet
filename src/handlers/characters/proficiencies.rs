@@ -1,7 +1,7 @@
 use super::{get_user_id, verify_character_ownership};
 use crate::{
     db::AppState,
-    error::{AppError, Result},
+    error::{AppError, ErrorResponse, Result},
 };
 use axum::{
     Json,
@@ -14,7 +14,7 @@ use uuid::Uuid;
 // Valid categories for character proficiencies (supports D&D 2024 tools)
 const VALID_PROFICIENCY_CATEGORIES: [&str; 3] = ["saving_throw", "skill", "tool"];
 
-#[derive(Debug, Serialize, Deserialize, sqlx::FromRow)]
+#[derive(Debug, Serialize, Deserialize, sqlx::FromRow, utoipa::ToSchema)]
 pub struct CharacterProficiencyRow {
     pub id: i32,
     pub character_id: Uuid,
@@ -23,19 +23,33 @@ pub struct CharacterProficiencyRow {
     pub proficiency_type: String,
 }
 
-#[derive(Debug, Deserialize)]
+#[derive(Debug, Deserialize, utoipa::ToSchema)]
 pub struct AddCharacterProficiency {
     pub category: String,
     pub name: String,
     pub proficiency_type: Option<String>,
 }
 
-#[derive(Debug, Deserialize)]
+#[derive(Debug, Deserialize, utoipa::ToSchema)]
 pub struct UpdateCharacterProficiency {
     pub proficiency_type: String,
 }
 
 // GET /characters/:id/proficiencies
+#[utoipa::path(
+    get,
+    path = "/characters/{id}/proficiencies",
+    tag = "characters",
+    security(("bearerAuth" = [])),
+    params(
+        ("id" = Uuid, Path, description = "Character UUID")
+    ),
+    responses(
+        (status = 200, description = "List character proficiencies", body = Vec<CharacterProficiencyRow>),
+        (status = 401, description = "Unauthorized", body = ErrorResponse),
+        (status = 404, description = "Character not found", body = ErrorResponse)
+    )
+)]
 pub async fn list_character_proficiencies(
     State(state): State<AppState>,
     headers: HeaderMap,
@@ -56,6 +70,23 @@ pub async fn list_character_proficiencies(
 }
 
 // POST /characters/:id/proficiencies
+#[utoipa::path(
+    post,
+    path = "/characters/{id}/proficiencies",
+    tag = "characters",
+    security(("bearerAuth" = [])),
+    params(
+        ("id" = Uuid, Path, description = "Character UUID")
+    ),
+    request_body = AddCharacterProficiency,
+    responses(
+        (status = 200, description = "Proficiency added or updated", body = CharacterProficiencyRow),
+        (status = 400, description = "Invalid category, name, or proficiency type", body = ErrorResponse),
+        (status = 401, description = "Unauthorized", body = ErrorResponse),
+        (status = 404, description = "Character not found", body = ErrorResponse),
+        (status = 409, description = "Duplicate skill requires replacement", body = ErrorResponse)
+    )
+)]
 pub async fn add_character_proficiency(
     State(state): State<AppState>,
     headers: HeaderMap,
@@ -130,6 +161,20 @@ pub async fn add_character_proficiency(
 }
 
 // GET /characters/:id/proficiencies/skills
+#[utoipa::path(
+    get,
+    path = "/characters/{id}/proficiencies/skills",
+    tag = "characters",
+    security(("bearerAuth" = [])),
+    params(
+        ("id" = Uuid, Path, description = "Character UUID")
+    ),
+    responses(
+        (status = 200, description = "List learned skill names", body = Vec<String>),
+        (status = 401, description = "Unauthorized", body = ErrorResponse),
+        (status = 404, description = "Character not found", body = ErrorResponse)
+    )
+)]
 pub async fn list_character_skills_only(
     State(state): State<AppState>,
     headers: HeaderMap,
@@ -151,6 +196,21 @@ pub async fn list_character_skills_only(
 }
 
 // POST /characters/:id/proficiencies/batch
+#[utoipa::path(
+    post,
+    path = "/characters/{id}/proficiencies/batch",
+    tag = "characters",
+    security(("bearerAuth" = [])),
+    params(
+        ("id" = Uuid, Path, description = "Character UUID")
+    ),
+    request_body = Vec<AddCharacterProficiency>,
+    responses(
+        (status = 200, description = "Batch proficiencies processed", body = Vec<CharacterProficiencyRow>),
+        (status = 401, description = "Unauthorized", body = ErrorResponse),
+        (status = 404, description = "Character not found", body = ErrorResponse)
+    )
+)]
 pub async fn add_character_proficiencies_batch(
     State(state): State<AppState>,
     headers: HeaderMap,
@@ -226,6 +286,23 @@ pub async fn add_character_proficiencies_batch(
 }
 
 // PATCH /characters/:id/proficiencies/:prof_id
+#[utoipa::path(
+    patch,
+    path = "/characters/{id}/proficiencies/{prof_id}",
+    tag = "characters",
+    security(("bearerAuth" = [])),
+    params(
+        ("id" = Uuid, Path, description = "Character UUID"),
+        ("prof_id" = i32, Path, description = "Proficiency ID")
+    ),
+    request_body = UpdateCharacterProficiency,
+    responses(
+        (status = 200, description = "Proficiency updated", body = CharacterProficiencyRow),
+        (status = 400, description = "Invalid proficiency type", body = ErrorResponse),
+        (status = 401, description = "Unauthorized", body = ErrorResponse),
+        (status = 404, description = "Proficiency not found", body = ErrorResponse)
+    )
+)]
 pub async fn update_character_proficiency(
     State(state): State<AppState>,
     headers: HeaderMap,
@@ -262,6 +339,21 @@ pub async fn update_character_proficiency(
 }
 
 // DELETE /characters/:id/proficiencies/:prof_id
+#[utoipa::path(
+    delete,
+    path = "/characters/{id}/proficiencies/{prof_id}",
+    tag = "characters",
+    security(("bearerAuth" = [])),
+    params(
+        ("id" = Uuid, Path, description = "Character UUID"),
+        ("prof_id" = i32, Path, description = "Proficiency ID")
+    ),
+    responses(
+        (status = 204, description = "Proficiency removed"),
+        (status = 401, description = "Unauthorized", body = ErrorResponse),
+        (status = 404, description = "Proficiency not found", body = ErrorResponse)
+    )
+)]
 pub async fn remove_character_proficiency(
     State(state): State<AppState>,
     headers: HeaderMap,

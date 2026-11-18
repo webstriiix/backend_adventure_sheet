@@ -1,7 +1,7 @@
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
-#[derive(Debug, Serialize, Deserialize, sqlx::FromRow)]
+#[derive(Debug, Serialize, Deserialize, sqlx::FromRow, utoipa::ToSchema)]
 pub struct Race {
     pub id: i32,
     pub name: String,
@@ -23,7 +23,7 @@ pub struct Race {
     pub lineage_options: Option<Value>,       // JSONB — XPHB/2024
 }
 
-#[derive(Debug, Serialize, Deserialize, sqlx::FromRow)]
+#[derive(Debug, Serialize, Deserialize, sqlx::FromRow, utoipa::ToSchema)]
 pub struct Subrace {
     pub id: i32,
     pub name: String,

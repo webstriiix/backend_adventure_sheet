@@ -4,30 +4,40 @@ use sqlx::query_as;
 
 use crate::{
     db::AppState,
-    error::{AppError, Result},
+    error::{AppError, ErrorResponse, Result},
     models::users::User,
     services::auth,
 };
 
-#[derive(Deserialize)]
+#[derive(Deserialize, utoipa::ToSchema)]
 pub struct AuthPayload {
     pub username: String,
     pub email: String,
     pub password: String,
 }
 
-#[derive(Deserialize)]
+#[derive(Deserialize, utoipa::ToSchema)]
 pub struct LoginPayload {
     pub email: String,
     pub password: String,
 }
 
-#[derive(Serialize)]
+#[derive(Serialize, utoipa::ToSchema)]
 pub struct AuthResponse {
     pub token: String,
     pub user: User,
 }
 
+#[utoipa::path(
+    post,
+    path = "/signup",
+    tag = "auth",
+    request_body = AuthPayload,
+    responses(
+        (status = 200, description = "User registered successfully", body = AuthResponse),
+        (status = 400, description = "User already exists or invalid data", body = ErrorResponse)
+    )
+)]
 pub async fn signup(
     State(state): State<AppState>,
     Json(payload): Json<AuthPayload>,
@@ -71,6 +81,16 @@ pub async fn signup(
     Ok((StatusCode::CREATED, Json(AuthResponse { token, user })))
 }
 
+#[utoipa::path(
+    post,
+    path = "/login",
+    tag = "auth",
+    request_body = LoginPayload,
+    responses(
+        (status = 200, description = "User login successful", body = AuthResponse),
+        (status = 401, description = "Invalid credentials", body = ErrorResponse)
+    )
+)]
 pub async fn login(
     State(state): State<AppState>,
     Json(payload): Json<LoginPayload>,

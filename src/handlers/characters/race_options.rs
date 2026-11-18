@@ -1,17 +1,36 @@
 use axum::{extract::{Path, State}, Json, http::HeaderMap};
-use crate::{db::AppState, error::{AppError, Result}};
+use crate::{
+    db::AppState,
+    error::{AppError, ErrorResponse, Result},
+};
 use serde::Deserialize;
 use serde_json::Value;
 use uuid::Uuid;
 use crate::models::race_options::RaceOption;
 
-#[derive(Debug, Deserialize)]
+#[derive(Debug, Deserialize, utoipa::ToSchema)]
 pub struct CreateCharacterRaceOption {
     pub race_option_id: i32,
     pub selection: Value,
 }
 
 // POST /characters/{id}/race-options
+#[utoipa::path(
+    post,
+    path = "/characters/{id}/race-options",
+    tag = "characters",
+    security(("bearerAuth" = [])),
+    params(
+        ("id" = Uuid, Path, description = "Character UUID")
+    ),
+    request_body = CreateCharacterRaceOption,
+    responses(
+        (status = 200, description = "Race option selection saved", body = crate::models::race_options::CharacterRaceOption),
+        (status = 400, description = "Invalid choice count or mismatch", body = ErrorResponse),
+        (status = 401, description = "Unauthorized", body = ErrorResponse),
+        (status = 404, description = "Race option not found", body = ErrorResponse)
+    )
+)]
 pub async fn add_character_race_option(
     State(state): State<AppState>,
     headers: HeaderMap,

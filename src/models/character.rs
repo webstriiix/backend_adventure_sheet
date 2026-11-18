@@ -91,7 +91,7 @@ impl AsiChoiceRequest {
     }
 }
 
-#[derive(Debug, Serialize, Deserialize, sqlx::FromRow)]
+#[derive(Debug, Serialize, Deserialize, sqlx::FromRow, utoipa::ToSchema)]
 pub struct Character {
     pub id: Uuid,
     pub user_id: Uuid,
@@ -124,21 +124,21 @@ pub struct Character {
     pub languages: Option<Vec<String>>,
 }
 
-#[derive(Debug, Serialize, Deserialize, sqlx::FromRow)]
+#[derive(Debug, Serialize, Deserialize, sqlx::FromRow, utoipa::ToSchema)]
 pub struct CharacterSpellSlot {
     pub character_id: Uuid,
     pub slot_level: i32,
     pub expended: i32,
 }
 
-#[derive(Debug, Serialize, Deserialize, sqlx::FromRow)]
+#[derive(Debug, Serialize, Deserialize, sqlx::FromRow, utoipa::ToSchema)]
 pub struct CharacterHitDice {
     pub character_id: Uuid,
     pub die_size: i32,
     pub expended: i32,
 }
 
-#[derive(Debug, Deserialize)]
+#[derive(Debug, Deserialize, utoipa::ToSchema)]
 pub struct CreateCharacter {
     pub name: String,
     pub class_id: i32,
@@ -157,7 +157,7 @@ pub struct CreateCharacter {
     pub languages: Option<Vec<String>>,
 }
 
-#[derive(Debug, Deserialize)]
+#[derive(Debug, Deserialize, utoipa::ToSchema)]
 pub struct UpdateCharacter {
     pub name: String,
     pub class_id: Option<i32>,
@@ -187,22 +187,22 @@ pub struct UpdateCharacter {
     pub languages: Option<Vec<String>>,
 }
 
-#[derive(Debug, Deserialize)]
+#[derive(Debug, Deserialize, utoipa::ToSchema)]
 pub struct UpdateSpellSlot {
     pub expended: i32,
 }
 
-#[derive(Debug, Deserialize)]
+#[derive(Debug, Deserialize, utoipa::ToSchema)]
 pub struct UpdateHitDice {
     pub expended: i32,
 }
 
-#[derive(Debug, Deserialize)]
+#[derive(Debug, Deserialize, utoipa::ToSchema)]
 pub struct ShortRestRequest {
     pub hit_dice_spent: std::collections::HashMap<i32, i32>, // mapping die_size to amount spent
 }
 
-#[derive(Debug, Serialize, Deserialize, sqlx::FromRow)]
+#[derive(Debug, Serialize, Deserialize, sqlx::FromRow, utoipa::ToSchema)]
 pub struct CharacterClassInfo {
     pub class_id: i32,
     pub class_name: String,
@@ -215,18 +215,18 @@ pub struct CharacterClassInfo {
     pub subclass_source: Option<String>,
 }
 
-#[derive(Debug, Deserialize)]
+#[derive(Debug, Deserialize, utoipa::ToSchema)]
 pub struct AddClassRequest {
     pub class_id: i32,
 }
 
-#[derive(Debug, Deserialize)]
+#[derive(Debug, Deserialize, utoipa::ToSchema)]
 pub struct UpdateClassLevelRequest {
     pub level: i32,
     pub subclass_id: Option<i32>,
 }
 
-#[derive(Debug, Serialize, Deserialize, sqlx::FromRow)]
+#[derive(Debug, Serialize, Deserialize, sqlx::FromRow, utoipa::ToSchema)]
 pub struct AsiChoice {
     pub id: i64,
     pub character_id: Uuid,
@@ -241,7 +241,7 @@ pub struct AsiChoice {
     pub created_at: chrono::DateTime<Utc>,
 }
 
-#[derive(Debug, Deserialize)]
+#[derive(Debug, Deserialize, utoipa::ToSchema)]
 pub struct AsiChoiceRequest {
     pub bump_str: Option<i32>,
     pub bump_dex: Option<i32>,
@@ -265,7 +265,7 @@ pub struct WeaponMasteryChoice {
     pub created_at: chrono::DateTime<Utc>,
 }
 
-#[derive(Debug, Serialize)]
+#[derive(Debug, Serialize, utoipa::ToSchema)]
 pub struct ProgressionManifest {
     pub character_id: Uuid,
     pub total_level: i32,
@@ -274,7 +274,7 @@ pub struct ProgressionManifest {
     pub decision_points: Vec<DecisionPoint>,
 }
 
-#[derive(Debug, Serialize)]
+#[derive(Debug, Serialize, utoipa::ToSchema)]
 pub struct DecisionPoint {
     pub name: String,
     #[serde(rename = "type")]
@@ -286,7 +286,7 @@ pub struct DecisionPoint {
     pub status: String,
 }
 
-#[derive(Debug, Serialize)]
+#[derive(Debug, Serialize, utoipa::ToSchema)]
 pub struct ChoiceDetail {
     pub id: String,
     pub description: String,

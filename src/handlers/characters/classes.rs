@@ -1,7 +1,7 @@
 use super::{get_user_id, verify_character_ownership};
 use crate::{
     db::AppState,
-    error::{AppError, Result},
+    error::{AppError, ErrorResponse, Result},
     models::character::{AddClassRequest, Character, CharacterClassInfo, UpdateClassLevelRequest},
 };
 use axum::{
@@ -13,6 +13,20 @@ use tracing;
 use uuid::Uuid;
 
 // GET /characters/:id/classes
+#[utoipa::path(
+    get,
+    path = "/characters/{id}/classes",
+    tag = "characters",
+    security(("bearerAuth" = [])),
+    params(
+        ("id" = Uuid, Path, description = "Character UUID")
+    ),
+    responses(
+        (status = 200, description = "List character classes and levels", body = Vec<CharacterClassInfo>),
+        (status = 401, description = "Unauthorized", body = ErrorResponse),
+        (status = 404, description = "Character not found", body = ErrorResponse)
+    )
+)]
 pub async fn list_character_classes(
     State(state): State<AppState>,
     headers: HeaderMap,
@@ -51,6 +65,22 @@ pub async fn list_character_classes(
 }
 
 // POST /characters/:id/classes
+#[utoipa::path(
+    post,
+    path = "/characters/{id}/classes",
+    tag = "characters",
+    security(("bearerAuth" = [])),
+    params(
+        ("id" = Uuid, Path, description = "Character UUID")
+    ),
+    request_body = AddClassRequest,
+    responses(
+        (status = 200, description = "Class added (multiclassing)", body = Character),
+        (status = 400, description = "Multiclass prerequisites not met", body = ErrorResponse),
+        (status = 401, description = "Unauthorized", body = ErrorResponse),
+        (status = 404, description = "Character or class not found", body = ErrorResponse)
+    )
+)]
 pub async fn add_character_class(
     State(state): State<AppState>,
     headers: HeaderMap,
@@ -146,6 +176,23 @@ pub async fn add_character_class(
 }
 
 // PATCH /characters/:id/classes/:class_id
+#[utoipa::path(
+    patch,
+    path = "/characters/{id}/classes/{class_id}",
+    tag = "characters",
+    security(("bearerAuth" = [])),
+    params(
+        ("id" = Uuid, Path, description = "Character UUID"),
+        ("class_id" = i32, Path, description = "Class ID")
+    ),
+    request_body = UpdateClassLevelRequest,
+    responses(
+        (status = 200, description = "Character class level or subclass updated", body = Character),
+        (status = 400, description = "Total level exceeds 20 or subclass unlock requirements not met", body = ErrorResponse),
+        (status = 401, description = "Unauthorized", body = ErrorResponse),
+        (status = 404, description = "Character or class not found", body = ErrorResponse)
+    )
+)]
 pub async fn update_character_class(
     State(state): State<AppState>,
     headers: HeaderMap,
