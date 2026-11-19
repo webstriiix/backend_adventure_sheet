@@ -10,7 +10,10 @@ pub async fn import_spells(pool: &PgPool, data: &Value) -> anyhow::Result<()> {
         None => return Ok(()),
     };
 
-    tracing::info!(count = spells.len(), "Starting import of spells from JSON array");
+    tracing::info!(
+        count = spells.len(),
+        "Starting import of spells from JSON array"
+    );
 
     for s in spells {
         let source_slug = s["source"].as_str().unwrap_or("PHB");
@@ -45,7 +48,11 @@ pub async fn import_spells(pool: &PgPool, data: &Value) -> anyhow::Result<()> {
         .await?;
     }
 
-    tracing::info!(count = spells.len(), "Successfully imported {} spell records.", spells.len());
+    tracing::info!(
+        count = spells.len(),
+        "Successfully imported {} spell records.",
+        spells.len()
+    );
 
     Ok(())
 }
@@ -60,8 +67,16 @@ pub async fn import_spell_classes(pool: &PgPool, raw: &str) -> anyhow::Result<()
         .as_object()
         .ok_or_else(|| anyhow::anyhow!("Expected top-level object"))?;
 
-    let total_spells: usize = obj.values().filter_map(|v| v.as_object()).map(|m| m.len()).sum();
-    tracing::info!(source_count = obj.len(), spell_count = total_spells, "Importing spell-to-class mappings");
+    let total_spells: usize = obj
+        .values()
+        .filter_map(|v| v.as_object())
+        .map(|m| m.len())
+        .sum();
+    tracing::info!(
+        source_count = obj.len(),
+        spell_count = total_spells,
+        "Importing spell-to-class mappings"
+    );
 
     for (source_slug, spells_map) in obj {
         let spells = match spells_map.as_object() {
@@ -111,7 +126,11 @@ pub async fn import_spell_classes(pool: &PgPool, raw: &str) -> anyhow::Result<()
         }
     }
 
-    tracing::info!(source_count = obj.len(), spell_count = total_spells, "Successfully imported spell-to-class mappings");
+    tracing::info!(
+        source_count = obj.len(),
+        spell_count = total_spells,
+        "Successfully imported spell-to-class mappings"
+    );
 
     Ok(())
 }

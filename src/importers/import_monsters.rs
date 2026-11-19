@@ -59,7 +59,11 @@ pub async fn import_monsters(pool: &PgPool, data: &Value) -> anyhow::Result<()> 
         .await?;
     }
 
-    tracing::info!(count = monsters.len(), "Successfully imported {} monster records.", monsters.len());
+    tracing::info!(
+        count = monsters.len(),
+        "Successfully imported {} monster records.",
+        monsters.len()
+    );
 
     Ok(())
 }

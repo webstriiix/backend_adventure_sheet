@@ -147,10 +147,12 @@ pub async fn get_character_actions(
             .as_deref()
             .map(|t| t.split('|').next().unwrap_or(t))
             == Some("R");
-        let has_reach = item
-            .properties
-            .iter()
-            .any(|p| matches!(p.split('|').next().unwrap_or(p).to_lowercase().as_str(), "r" | "reach"));
+        let has_reach = item.properties.iter().any(|p| {
+            matches!(
+                p.split('|').next().unwrap_or(p).to_lowercase().as_str(),
+                "r" | "reach"
+            )
+        });
 
         let range = if has_reach {
             Some("10ft.".to_string())
@@ -190,7 +192,11 @@ pub async fn get_character_actions(
             name: item.name.clone(),
             source: None,
             description: item.entries.and_then(|e| {
-                if e.is_null() { None } else { Some(e.to_string()) }
+                if e.is_null() {
+                    None
+                } else {
+                    Some(e.to_string())
+                }
             }),
             range,
             hit_bonus: Some(hit_str),
@@ -303,9 +309,20 @@ pub async fn get_character_actions(
             reset_type = Some("Long Rest".to_string());
         } else if is_channel_divinity {
             buckets.push("limited_use");
-            let max = if paladin_level >= 11 { 3 } else if paladin_level >= 6 { 2 } else { 1 };
+            let max = if paladin_level >= 11 {
+                3
+            } else if paladin_level >= 6 {
+                2
+            } else {
+                1
+            };
             feature_max_uses = Some(max);
-            feature_current_uses = Some(resource_pools.get("Channel Divinity").copied().unwrap_or(max));
+            feature_current_uses = Some(
+                resource_pools
+                    .get("Channel Divinity")
+                    .copied()
+                    .unwrap_or(max),
+            );
             reset_type = Some("Short Rest".to_string());
         }
 

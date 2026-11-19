@@ -17,7 +17,8 @@ pub async fn import_classes(pool: &PgPool, data: &Value) -> anyhow::Result<()> {
         );
         for cls in classes {
             let source_slug = cls["source"].as_str().unwrap_or("PHB");
-            let is_homebrew = source_slug.ends_with("HB"); upsert_source(pool, source_slug, is_homebrew).await?;
+            let is_homebrew = source_slug.ends_with("HB");
+            upsert_source(pool, source_slug, is_homebrew).await?;
             let source_id = get_source_id(pool, source_slug).await?;
             let class_id = upsert_class(pool, cls, source_id).await?;
 
@@ -61,7 +62,8 @@ pub async fn import_classes(pool: &PgPool, data: &Value) -> anyhow::Result<()> {
         tracing::info!(count = features.len(), "Importing class features");
         for feat in features {
             let source_slug = feat["source"].as_str().unwrap_or("PHB");
-            let is_homebrew = source_slug.ends_with("HB"); upsert_source(pool, source_slug, is_homebrew).await?;
+            let is_homebrew = source_slug.ends_with("HB");
+            upsert_source(pool, source_slug, is_homebrew).await?;
             let source_id = get_source_id(pool, source_slug).await?;
 
             if let Ok(class_id) = get_class_id(
@@ -124,7 +126,8 @@ pub async fn import_classes(pool: &PgPool, data: &Value) -> anyhow::Result<()> {
 
             let source_slug = sc["source"].as_str().unwrap_or("PHB");
             let class_source = sc["classSource"].as_str().unwrap_or("PHB");
-            let is_homebrew = source_slug.ends_with("HB"); upsert_source(pool, source_slug, is_homebrew).await?;
+            let is_homebrew = source_slug.ends_with("HB");
+            upsert_source(pool, source_slug, is_homebrew).await?;
             let source_id = get_source_id(pool, source_slug).await?;
 
             if let Ok(class_id) =
@@ -181,7 +184,8 @@ pub async fn import_classes(pool: &PgPool, data: &Value) -> anyhow::Result<()> {
             let sc_source = feat["subclassSource"].as_str().unwrap_or("PHB");
             let sc_short_name = feat["subclassShortName"].as_str().unwrap_or("");
 
-            let is_homebrew = source_slug.ends_with("HB"); upsert_source(pool, source_slug, is_homebrew).await?;
+            let is_homebrew = source_slug.ends_with("HB");
+            upsert_source(pool, source_slug, is_homebrew).await?;
             let source_id = get_source_id(pool, source_slug).await?;
 
             if let Ok(class_id) =

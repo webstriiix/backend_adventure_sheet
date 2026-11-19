@@ -55,7 +55,11 @@ pub async fn import_feats(pool: &PgPool, data: &Value) -> anyhow::Result<()> {
         .await?;
     }
 
-    tracing::info!(count = feats.len(), "Successfully imported {} feat records.", feats.len());
+    tracing::info!(
+        count = feats.len(),
+        "Successfully imported {} feat records.",
+        feats.len()
+    );
 
     Ok(())
 }

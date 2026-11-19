@@ -1,12 +1,16 @@
-use axum::{extract::{Path, State}, Json, http::HeaderMap};
+use crate::models::race_options::RaceOption;
 use crate::{
     db::AppState,
     error::{AppError, ErrorResponse, Result},
 };
+use axum::{
+    Json,
+    extract::{Path, State},
+    http::HeaderMap,
+};
 use serde::Deserialize;
 use serde_json::Value;
 use uuid::Uuid;
-use crate::models::race_options::RaceOption;
 
 #[derive(Debug, Deserialize, utoipa::ToSchema)]
 pub struct CreateCharacterRaceOption {
@@ -63,12 +67,16 @@ pub async fn add_character_race_option(
 
         if let Some(rid) = ro.race_id {
             if char_row.race_id != Some(rid) {
-                return Err(AppError::BadRequest("Race option does not belong to this character's race".into()));
+                return Err(AppError::BadRequest(
+                    "Race option does not belong to this character's race".into(),
+                ));
             }
         }
         if let Some(sid) = ro.subrace_id {
             if char_row.subrace_id != Some(sid) {
-                return Err(AppError::BadRequest("Race option does not belong to this character's subrace".into()));
+                return Err(AppError::BadRequest(
+                    "Race option does not belong to this character's subrace".into(),
+                ));
             }
         }
     }
@@ -96,12 +104,16 @@ pub async fn add_character_race_option(
                 if let Some(sel_arr) = payload.selection.as_array() {
                     for sel in sel_arr {
                         if !choices_arr.iter().any(|c| c == sel) {
-                            return Err(AppError::BadRequest("Selection not in allowed choices".into()));
+                            return Err(AppError::BadRequest(
+                                "Selection not in allowed choices".into(),
+                            ));
                         }
                     }
                 } else {
                     if !choices_arr.iter().any(|c| c == &payload.selection) {
-                        return Err(AppError::BadRequest("Selection not in allowed choices".into()));
+                        return Err(AppError::BadRequest(
+                            "Selection not in allowed choices".into(),
+                        ));
                     }
                 }
             }

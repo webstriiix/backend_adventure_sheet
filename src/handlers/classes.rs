@@ -264,8 +264,13 @@ pub async fn get_class_resources(
                     }
                 }
                 if let Some(ci) = col_index {
-                    let rows = g.get("rows").or_else(|| g.get("rowsSpellProgression"))?.as_array()?;
-                    if level <= 0 || (level as usize) > rows.len() { return None; }
+                    let rows = g
+                        .get("rows")
+                        .or_else(|| g.get("rowsSpellProgression"))?
+                        .as_array()?;
+                    if level <= 0 || (level as usize) > rows.len() {
+                        return None;
+                    }
                     if let Some(row) = rows.get((level as usize) - 1).and_then(|r| r.as_array()) {
                         return row.get(ci)?.as_i64();
                     }

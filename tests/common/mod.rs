@@ -33,6 +33,7 @@ impl TestApp {
             jwt_secret: TEST_JWT_SECRET.to_string(),
             port: 8080,
             enable_swagger: true,
+            admin_token: Some("test-admin-token-12345".to_string()),
         };
 
         let state = AppState {
@@ -40,7 +41,7 @@ impl TestApp {
             config: config.clone(),
         };
 
-        let router = all_routes().with_state(state);
+        let router = all_routes(&state).with_state(state);
 
         Self {
             pool,
