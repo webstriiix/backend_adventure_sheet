@@ -123,7 +123,7 @@ async fn request_race_lineage(
         .oneshot(
             Request::builder()
                 .method("POST")
-                .uri(&format!("/characters/{}/race-lineage", character_id))
+                .uri(format!("/characters/{}/race-lineage", character_id))
                 .header("authorization", &common::bearer(user_token))
                 .header("content-type", "application/json")
                 .body(Body::from(serde_json::to_string(&payload).unwrap()))
@@ -150,9 +150,9 @@ async fn has_spell(pool: &PgPool, character_id: Uuid, spell_id: i32) -> bool {
     .unwrap_or(false)
 }
 
-#[tokio::test]
-async fn test_select_race_lineage_with_spellcasting_ability() {
-    let app = TestApp::new().await;
+#[sqlx::test(migrations = "./migrations")]
+async fn test_select_race_lineage_with_spellcasting_ability(pool: PgPool) {
+    let app = TestApp::new(pool);
     let fixture = setup_high_elf_lineage(&app).await;
 
     let (user_id, token) =
@@ -190,9 +190,9 @@ async fn test_select_race_lineage_with_spellcasting_ability() {
     assert!(has_spell(&app.pool, character, fixture.cantrip_spell_id).await);
 }
 
-#[tokio::test]
-async fn test_select_race_lineage_with_chosen_cantrip_name() {
-    let app = TestApp::new().await;
+#[sqlx::test(migrations = "./migrations")]
+async fn test_select_race_lineage_with_chosen_cantrip_name(pool: PgPool) {
+    let app = TestApp::new(pool);
     let fixture = setup_high_elf_lineage(&app).await;
 
     let (user_id, token) =
@@ -263,9 +263,9 @@ async fn test_select_race_lineage_with_chosen_cantrip_name() {
     assert!(!has_spell(&app.pool, character, fixture.cantrip_spell_id).await);
 }
 
-#[tokio::test]
-async fn test_select_race_lineage_with_chosen_cantrip_id() {
-    let app = TestApp::new().await;
+#[sqlx::test(migrations = "./migrations")]
+async fn test_select_race_lineage_with_chosen_cantrip_id(pool: PgPool) {
+    let app = TestApp::new(pool);
     let fixture = setup_high_elf_lineage(&app).await;
 
     let (user_id, token) =
@@ -309,19 +309,23 @@ async fn test_select_race_lineage_with_chosen_cantrip_id() {
     assert!(!has_spell(&app.pool, character, fixture.cantrip_spell_id).await);
 }
 
-#[tokio::test]
-async fn test_grant_lineage_spells_at_levels_3_and_5() {
-    let app = TestApp::new().await;
+#[sqlx::test(migrations = "./migrations")]
+async fn test_grant_lineage_spells_at_levels_3_and_5(pool: PgPool) {
+    let app = TestApp::new(pool);
     let fixture = setup_high_elf_lineage(&app).await;
 
     let (user_id, token) =
         create_test_user(&app.pool, "lineage_test4", common::TEST_JWT_SECRET).await;
     let character = common::create_test_character(&app.pool, user_id, "Test Character 4").await;
 
-    // Ensure character has a primary class (class_id 1 assumed to exist)
+    let src_id = common::seed_source(&app.pool, "LINEAGE_CLS_SRC1", "Lineage Class Source 1").await;
+    let class_id = common::seed_class(&app.pool, "LineageFighter", src_id).await;
+
+    // Ensure character has a primary class
     sqlx::query!(
-        "INSERT INTO character_classes (character_id, class_id, level, is_primary) VALUES ($1, 1, 1, true)",
-        character
+        "INSERT INTO character_classes (character_id, class_id, level, is_primary) VALUES ($1, $2, 1, true)",
+        character,
+        class_id
     )
     .execute(&app.pool)
     .await
@@ -358,7 +362,7 @@ async fn test_grant_lineage_spells_at_levels_3_and_5() {
         .oneshot(
             Request::builder()
                 .method("PATCH")
-                .uri(&format!("/characters/{}/classes/{}", character, class_id))
+                .uri(format!("/characters/{}/classes/{}", character, class_id))
                 .header("authorization", &common::bearer(&token))
                 .header("content-type", "application/json")
                 .body(Body::from(
@@ -380,7 +384,7 @@ async fn test_grant_lineage_spells_at_levels_3_and_5() {
         .oneshot(
             Request::builder()
                 .method("PATCH")
-                .uri(&format!("/characters/{}/classes/{}", character, class_id))
+                .uri(format!("/characters/{}/classes/{}", character, class_id))
                 .header("authorization", &common::bearer(&token))
                 .header("content-type", "application/json")
                 .body(Body::from(
@@ -396,11 +400,14 @@ async fn test_grant_lineage_spells_at_levels_3_and_5() {
     assert!(has_spell(&app.pool, character, fixture.level5_spell_id).await);
 }
 
-#[tokio::test]
-async fn test_character_languages_create_and_update() {
-    let app = TestApp::new().await;
+#[sqlx::test(migrations = "./migrations")]
+async fn test_character_languages_create_and_update(pool: PgPool) {
+    let app = TestApp::new(pool);
 
     let (_user_id, token) = create_test_user(&app.pool, "lang_test", common::TEST_JWT_SECRET).await;
+
+    let src_id = common::seed_source(&app.pool, "LANG_CLS_SRC", "Lang Class Source").await;
+    let class_id = common::seed_class(&app.pool, "LangFighter", src_id).await;
 
     // Create character with languages
     let create_response = app
@@ -415,7 +422,7 @@ async fn test_character_languages_create_and_update() {
                 .body(Body::from(
                     serde_json::to_string(&json!({
                         "name": "Polyglot",
-                        "class_id": 1, // assume class 1 exists (Fighter)
+                        "class_id": class_id,
                         "str": 10, "dex": 10, "con": 10, "int": 10, "wis": 10, "cha": 10,
                         "max_hp": 10,
                         "languages": ["common", "elvish", "draconic"]
@@ -446,7 +453,7 @@ async fn test_character_languages_create_and_update() {
         .oneshot(
             Request::builder()
                 .method("PUT")
-                .uri(&format!("/characters/{}", char_id))
+                .uri(format!("/characters/{}", char_id))
                 .header("authorization", &common::bearer(&token))
                 .header("content-type", "application/json")
                 .body(Body::from(
@@ -475,20 +482,26 @@ async fn test_character_languages_create_and_update() {
     assert_eq!(updated["languages"], json!(["common", "dwarvish"]));
 }
 
-#[tokio::test]
-async fn test_select_race_lineage_retroactively_grants_spells_for_higher_level_character() {
-    let app = TestApp::new().await;
+#[sqlx::test(migrations = "./migrations")]
+async fn test_select_race_lineage_retroactively_grants_spells_for_higher_level_character(
+    pool: PgPool,
+) {
+    let app = TestApp::new(pool);
     let fixture = setup_high_elf_lineage(&app).await;
 
     let (user_id, token) =
         create_test_user(&app.pool, "lineage_test6", common::TEST_JWT_SECRET).await;
     let character = common::create_test_character(&app.pool, user_id, "Test Character 6").await;
 
+    let src_id = common::seed_source(&app.pool, "LINEAGE_CLS_SRC2", "Lineage Class Source 2").await;
+    let class_id = common::seed_class(&app.pool, "RetroFighter", src_id).await;
+
     // Create character with class at level 3 (before selecting lineage)
     // This simulates a character that was created in character builder at level 3+
     sqlx::query!(
-        "INSERT INTO character_classes (character_id, class_id, level, is_primary) VALUES ($1, 1, 3, true)",
-        character
+        "INSERT INTO character_classes (character_id, class_id, level, is_primary) VALUES ($1, $2, 3, true)",
+        character,
+        class_id
     )
     .execute(&app.pool)
     .await
@@ -529,9 +542,9 @@ async fn test_select_race_lineage_retroactively_grants_spells_for_higher_level_c
     assert!(!has_spell(&app.pool, character, fixture.level5_spell_id).await);
 }
 
-#[tokio::test]
-async fn test_get_character_race_lineage() {
-    let app = TestApp::new().await;
+#[sqlx::test(migrations = "./migrations")]
+async fn test_get_character_race_lineage(pool: PgPool) {
+    let app = TestApp::new(pool);
     let fixture = setup_high_elf_lineage(&app).await;
 
     let (user_id, token) =
@@ -545,7 +558,7 @@ async fn test_get_character_race_lineage() {
         .oneshot(
             Request::builder()
                 .method("GET")
-                .uri(&format!("/characters/{}/race-lineage", character))
+                .uri(format!("/characters/{}/race-lineage", character))
                 .header("authorization", &common::bearer(&token))
                 .header("content-type", "application/json")
                 .body(Body::from(""))
@@ -591,7 +604,7 @@ async fn test_get_character_race_lineage() {
         .oneshot(
             Request::builder()
                 .method("GET")
-                .uri(&format!("/characters/{}/race-lineage", character))
+                .uri(format!("/characters/{}/race-lineage", character))
                 .header("authorization", &common::bearer(&token))
                 .header("content-type", "application/json")
                 .body(Body::from(""))
@@ -613,9 +626,9 @@ async fn test_get_character_race_lineage() {
     assert!(!json["selected_at"].is_null());
 }
 
-#[tokio::test]
-async fn test_select_invalid_lineage_returns_error() {
-    let app = TestApp::new().await;
+#[sqlx::test(migrations = "./migrations")]
+async fn test_select_invalid_lineage_returns_error(pool: PgPool) {
+    let app = TestApp::new(pool);
 
     let (user_id, token) =
         create_test_user(&app.pool, "lineage_test5", common::TEST_JWT_SECRET).await;
@@ -627,7 +640,7 @@ async fn test_select_invalid_lineage_returns_error() {
         .oneshot(
             Request::builder()
                 .method("POST")
-                .uri(&format!("/characters/{}/race-lineage", character))
+                .uri(format!("/characters/{}/race-lineage", character))
                 .header("authorization", &common::bearer(&token))
                 .header("content-type", "application/json")
                 .body(Body::from(

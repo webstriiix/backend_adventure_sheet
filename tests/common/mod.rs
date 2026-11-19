@@ -2,7 +2,7 @@
 
 use adventure_sheets::{
     config::Config,
-    db::{AppState, create_pool, run_migrations},
+    db::AppState,
     routes::all_routes,
     services::auth::{create_token, hash_password},
 };
@@ -19,17 +19,9 @@ pub struct TestApp {
 }
 
 impl TestApp {
-    pub async fn new() -> Self {
-        dotenvy::dotenv().ok();
-        let db_url = std::env::var("DATABASE_URL").unwrap_or_else(|_| {
-            "postgres://user:password@localhost:5432/adventure_sheet_DB".to_string()
-        });
-
-        let pool = create_pool(&db_url).await;
-        run_migrations(&pool).await;
-
+    pub fn new(pool: PgPool) -> Self {
         let config = Config {
-            database_url: db_url,
+            database_url: "postgres://isolated_test_db".to_string(),
             jwt_secret: TEST_JWT_SECRET.to_string(),
             port: 8080,
             enable_swagger: true,
@@ -49,6 +41,94 @@ impl TestApp {
             config,
         }
     }
+}
+
+pub async fn seed_source(pool: &PgPool, slug: &str, full_name: &str) -> i32 {
+    sqlx::query_scalar!(
+        r#"
+        INSERT INTO sources (slug, full_name, is_homebrew)
+        VALUES ($1, $2, false)
+        ON CONFLICT (slug) DO UPDATE SET full_name = EXCLUDED.full_name
+        RETURNING id
+        "#,
+        slug,
+        full_name
+    )
+    .fetch_one(pool)
+    .await
+    .expect("Failed to seed source")
+}
+
+pub async fn seed_class(pool: &PgPool, name: &str, source_id: i32) -> i32 {
+    sqlx::query_scalar!(
+        r#"
+        INSERT INTO classes (name, source_id, hit_die, asi_levels)
+        VALUES ($1, $2, 10, ARRAY[4, 8, 12, 16, 19]::integer[])
+        ON CONFLICT (name, source_id) DO UPDATE SET hit_die = EXCLUDED.hit_die
+        RETURNING id
+        "#,
+        name,
+        source_id
+    )
+    .fetch_one(pool)
+    .await
+    .expect("Failed to seed class")
+}
+
+pub async fn seed_spell(
+    pool: &PgPool,
+    name: &str,
+    source_id: i32,
+    level: i32,
+    school: &str,
+) -> i32 {
+    sqlx::query_scalar!(
+        r#"
+        INSERT INTO spells (name, source_id, level, school)
+        VALUES ($1, $2, $3, $4)
+        ON CONFLICT (name, source_id) DO UPDATE SET level = EXCLUDED.level
+        RETURNING id
+        "#,
+        name,
+        source_id,
+        level,
+        school
+    )
+    .fetch_one(pool)
+    .await
+    .expect("Failed to seed spell")
+}
+
+pub async fn seed_race(pool: &PgPool, name: &str, source_id: i32) -> i32 {
+    sqlx::query_scalar!(
+        r#"
+        INSERT INTO races (name, source_id, size, speed, ability_bonuses, entries, trait_tags)
+        VALUES ($1, $2, ARRAY['Medium'], '{"walk":30}'::jsonb, '[]'::jsonb, '[]'::jsonb, '{}'::text[])
+        ON CONFLICT (name, source_id) DO UPDATE SET source_id = EXCLUDED.source_id
+        RETURNING id
+        "#,
+        name,
+        source_id
+    )
+    .fetch_one(pool)
+    .await
+    .expect("Failed to seed race")
+}
+
+pub async fn seed_feat(pool: &PgPool, name: &str, source_id: i32) -> i32 {
+    sqlx::query_scalar!(
+        r#"
+        INSERT INTO feats (name, source_id, has_uses, recharge_on, entries)
+        VALUES ($1, $2, false, NULL, '[]'::jsonb)
+        ON CONFLICT (name, source_id) DO UPDATE SET has_uses = EXCLUDED.has_uses
+        RETURNING id
+        "#,
+        name,
+        source_id
+    )
+    .fetch_one(pool)
+    .await
+    .expect("Failed to seed feat")
 }
 
 pub async fn create_test_user(pool: &PgPool, username: &str, secret: &str) -> (Uuid, String) {
@@ -75,7 +155,7 @@ pub async fn create_test_user(pool: &PgPool, username: &str, secret: &str) -> (U
 }
 
 pub async fn create_test_character(pool: &PgPool, user_id: Uuid, name: &str) -> Uuid {
-    let char_id = sqlx::query_scalar!(
+    sqlx::query_scalar!(
         r#"
         INSERT INTO characters (
             user_id, name, str, dex, con, int, wis, cha, max_hp, current_hp
@@ -88,9 +168,7 @@ pub async fn create_test_character(pool: &PgPool, user_id: Uuid, name: &str) -> 
     )
     .fetch_one(pool)
     .await
-    .expect("Failed to insert test character");
-
-    char_id
+    .expect("Failed to insert test character")
 }
 
 pub fn bearer(token: &str) -> String {

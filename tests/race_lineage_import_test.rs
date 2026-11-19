@@ -3,11 +3,12 @@ mod common;
 use adventure_sheets::importers::import_races::import_xphb_lineages;
 use common::TestApp;
 use serde_json::Value;
+use sqlx::PgPool;
 use std::fs;
 
-#[tokio::test]
-async fn test_importer_race_lineages() {
-    let app = TestApp::new().await;
+#[sqlx::test(migrations = "./migrations")]
+async fn test_importer_race_lineages(pool: PgPool) {
+    let app = TestApp::new(pool);
 
     // Read actual JSON data
     let data_str =

@@ -8,14 +8,15 @@ use axum::{
     body::Body,
     http::{Request, StatusCode},
 };
-use common::{TestApp, create_test_user};
+use common::{TestApp, create_test_user, seed_class, seed_source, seed_spell};
 use serde_json::json;
+use sqlx::PgPool;
 use tower::ServiceExt;
 use uuid::Uuid;
 
-#[tokio::test]
-async fn test_endpoint_1_get_check_health() {
-    let app = TestApp::new().await;
+#[sqlx::test(migrations = "./migrations")]
+async fn test_endpoint_1_get_check_health(pool: PgPool) {
+    let app = TestApp::new(pool);
 
     let res = app
         .router
@@ -36,9 +37,13 @@ async fn test_endpoint_1_get_check_health() {
     assert_eq!(&bytes[..], b"Server Good");
 }
 
-#[tokio::test]
-async fn test_endpoint_2_list_spells_compendium() {
-    let app = TestApp::new().await;
+#[sqlx::test(migrations = "./migrations")]
+async fn test_endpoint_2_list_spells_compendium(pool: PgPool) {
+    let app = TestApp::new(pool);
+
+    // Seed at least one spell so the response is non-empty
+    let src_id = seed_source(&app.pool, "OAPITEST_SRC", "OApi Test Source").await;
+    seed_spell(&app.pool, "Fireball", src_id, 3, "V").await;
 
     let res = app
         .router
@@ -56,14 +61,18 @@ async fn test_endpoint_2_list_spells_compendium() {
     let bytes = axum::body::to_bytes(res.into_body(), usize::MAX)
         .await
         .unwrap();
-    let _spells: Vec<Spell> =
+    let spells: Vec<Spell> =
         serde_json::from_slice(&bytes).expect("Response body must match Vec<Spell> schema");
     assert_eq!(status, StatusCode::OK);
+    assert!(
+        !spells.is_empty(),
+        "Compendium spells must not be empty after seeding"
+    );
 }
 
-#[tokio::test]
-async fn test_endpoint_3_auth_login_unauthorized() {
-    let app = TestApp::new().await;
+#[sqlx::test(migrations = "./migrations")]
+async fn test_endpoint_3_auth_login_unauthorized(pool: PgPool) {
+    let app = TestApp::new(pool);
 
     let login_payload = json!({
         "email": "non_existent_user_9999@example.com",
@@ -92,9 +101,9 @@ async fn test_endpoint_3_auth_login_unauthorized() {
     assert_eq!(err.error, "Unauthorized");
 }
 
-#[tokio::test]
-async fn test_endpoint_4_characters_crud_and_auth_protection() {
-    let app = TestApp::new().await;
+#[sqlx::test(migrations = "./migrations")]
+async fn test_endpoint_4_characters_crud_and_auth_protection(pool: PgPool) {
+    let app = TestApp::new(pool);
 
     // 1. Unauthorized attempt without token
     let res = app
@@ -118,14 +127,13 @@ async fn test_endpoint_4_characters_crud_and_auth_protection() {
         serde_json::from_slice(&bytes).expect("Error body must match ErrorResponse schema");
     assert_eq!(err.error, "Unauthorized");
 
-    // 2. Authorized create character
+    // 2. Seed a class so character creation can succeed
+    let src_id = seed_source(&app.pool, "OAPITEST_CLASS_SRC", "OApi Class Source").await;
+    let class_id = seed_class(&app.pool, "Fighter", src_id).await;
+
+    // 3. Authorized create character
     let (user_id, token) =
         create_test_user(&app.pool, "openapi_u_char", &app.config.jwt_secret).await;
-
-    let class_id = sqlx::query_scalar!("SELECT id FROM classes LIMIT 1")
-        .fetch_one(&app.pool)
-        .await
-        .unwrap();
 
     let create_payload = json!({
         "name": "Thorin Oakenshield",
@@ -165,9 +173,9 @@ async fn test_endpoint_4_characters_crud_and_auth_protection() {
     assert_eq!(character.user_id, user_id);
 }
 
-#[tokio::test]
-async fn test_endpoint_5_character_not_found() {
-    let app = TestApp::new().await;
+#[sqlx::test(migrations = "./migrations")]
+async fn test_endpoint_5_character_not_found(pool: PgPool) {
+    let app = TestApp::new(pool);
     let (_, token) = create_test_user(&app.pool, "openapi_u_nf", &app.config.jwt_secret).await;
 
     let non_existent_id = Uuid::new_v4();
