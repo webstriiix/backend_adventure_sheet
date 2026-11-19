@@ -94,9 +94,9 @@ async fn assign_class_level(
     .expect("Failed to assign class level");
 }
 
-#[tokio::test]
-async fn test_progression_level_1_has_full_level_20_roadmap_with_locked_slots() {
-    let app = TestApp::new().await;
+#[sqlx::test(migrations = "./migrations")]
+async fn test_progression_level_1_has_full_level_20_roadmap_with_locked_slots(pool: PgPool) {
+    let app = TestApp::new(pool);
     let (user_id, token) = create_test_user(&app.pool, "prog_u1", TEST_JWT_SECRET).await;
     let char_id = create_test_character(&app.pool, user_id, "WizLevel1").await;
     let (class_id, _) = setup_test_wizard_class(&app.pool).await;
@@ -147,9 +147,9 @@ async fn test_progression_level_1_has_full_level_20_roadmap_with_locked_slots() 
     }
 }
 
-#[tokio::test]
-async fn test_progression_level_4_unlocks_level_3_and_4_slots() {
-    let app = TestApp::new().await;
+#[sqlx::test(migrations = "./migrations")]
+async fn test_progression_level_4_unlocks_level_3_and_4_slots(pool: PgPool) {
+    let app = TestApp::new(pool);
     let (user_id, token) = create_test_user(&app.pool, "prog_u2", TEST_JWT_SECRET).await;
     let char_id = create_test_character(&app.pool, user_id, "WizLevel4").await;
     let (class_id, _subclass_id) = setup_test_wizard_class(&app.pool).await;

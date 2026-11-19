@@ -6,11 +6,12 @@ use axum::{
 };
 use common::TestApp;
 use serde_json::Value;
+use sqlx::PgPool;
 use tower::ServiceExt;
 
-#[tokio::test]
-async fn test_list_feats_includes_source_slug() {
-    let app = TestApp::new().await;
+#[sqlx::test(migrations = "./migrations")]
+async fn test_list_feats_includes_source_slug(pool: PgPool) {
+    let app = TestApp::new(pool);
 
     // Seed test sources & feats (e.g. Alert for PHB and XPHB)
     let src_phb_id = sqlx::query_scalar!(

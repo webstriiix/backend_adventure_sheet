@@ -68,9 +68,9 @@ async fn assign_class_to_character(pool: &PgPool, char_id: Uuid, class_id: i32, 
     .expect("Failed to assign class to character");
 }
 
-#[tokio::test]
-async fn test_asi_history_empty_initial() {
-    let app = TestApp::new().await;
+#[sqlx::test(migrations = "./migrations")]
+async fn test_asi_history_empty_initial(pool: PgPool) {
+    let app = TestApp::new(pool);
     let (user_id, token) = create_test_user(&app.pool, "asi_u1", TEST_JWT_SECRET).await;
     let char_id = create_test_character(&app.pool, user_id, "AsiChar1").await;
 
@@ -93,9 +93,9 @@ async fn test_asi_history_empty_initial() {
     assert!(history.is_empty());
 }
 
-#[tokio::test]
-async fn test_choose_asi_stat_bump() {
-    let app = TestApp::new().await;
+#[sqlx::test(migrations = "./migrations")]
+async fn test_choose_asi_stat_bump(pool: PgPool) {
+    let app = TestApp::new(pool);
     let (user_id, token) = create_test_user(&app.pool, "asi_u2", TEST_JWT_SECRET).await;
     let char_id = create_test_character(&app.pool, user_id, "AsiChar2").await;
     let (class_id, _) = setup_test_class_and_feat(&app.pool).await;
@@ -156,9 +156,9 @@ async fn test_choose_asi_stat_bump() {
     assert_eq!(history[0]["bump_dex"], 0);
 }
 
-#[tokio::test]
-async fn test_choose_feat_at_asi() {
-    let app = TestApp::new().await;
+#[sqlx::test(migrations = "./migrations")]
+async fn test_choose_feat_at_asi(pool: PgPool) {
+    let app = TestApp::new(pool);
     let (user_id, token) = create_test_user(&app.pool, "asi_u3", TEST_JWT_SECRET).await;
     let char_id = create_test_character(&app.pool, user_id, "AsiChar3").await;
     let (class_id, feat_id) = setup_test_class_and_feat(&app.pool).await;

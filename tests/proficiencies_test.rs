@@ -6,11 +6,12 @@ use axum::{
 };
 use common::{TEST_JWT_SECRET, TestApp, bearer, create_test_character, create_test_user};
 use serde_json::{Value, json};
+use sqlx::PgPool;
 use tower::ServiceExt;
 
-#[tokio::test]
-async fn test_add_skill_ok() {
-    let app = TestApp::new().await;
+#[sqlx::test(migrations = "./migrations")]
+async fn test_add_skill_ok(pool: PgPool) {
+    let app = TestApp::new(pool);
     let (user_id, token) = create_test_user(&app.pool, "prof_u1", TEST_JWT_SECRET).await;
     let char_id = create_test_character(&app.pool, user_id, "ProfChar1").await;
 
@@ -43,9 +44,9 @@ async fn test_add_skill_ok() {
     assert_eq!(body["proficiency_type"], "proficiency");
 }
 
-#[tokio::test]
-async fn test_duplicate_skill_returns_409() {
-    let app = TestApp::new().await;
+#[sqlx::test(migrations = "./migrations")]
+async fn test_duplicate_skill_returns_409(pool: PgPool) {
+    let app = TestApp::new(pool);
     let (user_id, token) = create_test_user(&app.pool, "prof_u2", TEST_JWT_SECRET).await;
     let char_id = create_test_character(&app.pool, user_id, "ProfChar2").await;
 
@@ -106,9 +107,9 @@ async fn test_duplicate_skill_returns_409() {
     );
 }
 
-#[tokio::test]
-async fn test_batch_add_skills() {
-    let app = TestApp::new().await;
+#[sqlx::test(migrations = "./migrations")]
+async fn test_batch_add_skills(pool: PgPool) {
+    let app = TestApp::new(pool);
     let (user_id, token) = create_test_user(&app.pool, "prof_u3", TEST_JWT_SECRET).await;
     let char_id = create_test_character(&app.pool, user_id, "ProfChar3").await;
 
@@ -140,9 +141,9 @@ async fn test_batch_add_skills() {
     assert_eq!(arr.len(), 3);
 }
 
-#[tokio::test]
-async fn test_list_skills_only() {
-    let app = TestApp::new().await;
+#[sqlx::test(migrations = "./migrations")]
+async fn test_list_skills_only(pool: PgPool) {
+    let app = TestApp::new(pool);
     let (user_id, token) = create_test_user(&app.pool, "prof_u4", TEST_JWT_SECRET).await;
     let char_id = create_test_character(&app.pool, user_id, "ProfChar4").await;
 
@@ -192,9 +193,9 @@ async fn test_list_skills_only() {
     assert!(!skills.contains(&"wisdom".to_string()));
 }
 
-#[tokio::test]
-async fn test_invalid_category_400() {
-    let app = TestApp::new().await;
+#[sqlx::test(migrations = "./migrations")]
+async fn test_invalid_category_400(pool: PgPool) {
+    let app = TestApp::new(pool);
     let (user_id, token) = create_test_user(&app.pool, "prof_u5", TEST_JWT_SECRET).await;
     let char_id = create_test_character(&app.pool, user_id, "ProfChar5").await;
 
@@ -222,9 +223,9 @@ async fn test_invalid_category_400() {
     assert_eq!(response.status(), StatusCode::BAD_REQUEST);
 }
 
-#[tokio::test]
-async fn test_unauthorized_no_token_401() {
-    let app = TestApp::new().await;
+#[sqlx::test(migrations = "./migrations")]
+async fn test_unauthorized_no_token_401(pool: PgPool) {
+    let app = TestApp::new(pool);
     let (user_id, _) = create_test_user(&app.pool, "prof_u6", TEST_JWT_SECRET).await;
     let char_id = create_test_character(&app.pool, user_id, "ProfChar6").await;
 
@@ -243,9 +244,9 @@ async fn test_unauthorized_no_token_401() {
     assert_eq!(response.status(), StatusCode::UNAUTHORIZED);
 }
 
-#[tokio::test]
-async fn test_ownership_denied_404() {
-    let app = TestApp::new().await;
+#[sqlx::test(migrations = "./migrations")]
+async fn test_ownership_denied_404(pool: PgPool) {
+    let app = TestApp::new(pool);
     let (user_a, _token_a) = create_test_user(&app.pool, "prof_user_a", TEST_JWT_SECRET).await;
     let (_user_b, token_b) = create_test_user(&app.pool, "prof_user_b", TEST_JWT_SECRET).await;
 
@@ -269,9 +270,9 @@ async fn test_ownership_denied_404() {
     assert_eq!(response.status(), StatusCode::NOT_FOUND);
 }
 
-#[tokio::test]
-async fn test_add_tool_proficiency_ok() {
-    let app = TestApp::new().await;
+#[sqlx::test(migrations = "./migrations")]
+async fn test_add_tool_proficiency_ok(pool: PgPool) {
+    let app = TestApp::new(pool);
     let (user_id, token) = create_test_user(&app.pool, "tool_test_1", TEST_JWT_SECRET).await;
     let char_id = create_test_character(&app.pool, user_id, "ToolChar1").await;
 
@@ -305,9 +306,9 @@ async fn test_add_tool_proficiency_ok() {
     assert_eq!(body["proficiency_type"], "proficiency");
 }
 
-#[tokio::test]
-async fn test_add_tool_proficiency_uppercase_is_normalized() {
-    let app = TestApp::new().await;
+#[sqlx::test(migrations = "./migrations")]
+async fn test_add_tool_proficiency_uppercase_is_normalized(pool: PgPool) {
+    let app = TestApp::new(pool);
     let (user_id, token) = create_test_user(&app.pool, "tool_test_2", TEST_JWT_SECRET).await;
     let char_id = create_test_character(&app.pool, user_id, "ToolChar2").await;
 
@@ -341,9 +342,9 @@ async fn test_add_tool_proficiency_uppercase_is_normalized() {
     assert_eq!(body["proficiency_type"], "proficiency");
 }
 
-#[tokio::test]
-async fn test_add_tool_proficiency_twice_is_idempotent() {
-    let app = TestApp::new().await;
+#[sqlx::test(migrations = "./migrations")]
+async fn test_add_tool_proficiency_twice_is_idempotent(pool: PgPool) {
+    let app = TestApp::new(pool);
     let (user_id, token) = create_test_user(&app.pool, "tool_test_3", TEST_JWT_SECRET).await;
     let char_id = create_test_character(&app.pool, user_id, "ToolChar3").await;
 
@@ -425,9 +426,9 @@ async fn test_add_tool_proficiency_twice_is_idempotent() {
     );
 }
 
-#[tokio::test]
-async fn test_add_invalid_category_still_400() {
-    let app = TestApp::new().await;
+#[sqlx::test(migrations = "./migrations")]
+async fn test_add_invalid_category_still_400(pool: PgPool) {
+    let app = TestApp::new(pool);
     let (user_id, token) = create_test_user(&app.pool, "tool_test_4", TEST_JWT_SECRET).await;
     let char_id = create_test_character(&app.pool, user_id, "ToolChar4").await;
 
