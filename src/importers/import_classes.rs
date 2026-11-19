@@ -1,3 +1,6 @@
+// Preserve nested conditionals for parsing complex 5etools class feature hierarchies
+#![allow(clippy::collapsible_if)]
+
 use super::import_helpers::{
     get_class_id, get_source_id, get_subclass_id, upsert_class, upsert_source,
 };
@@ -137,7 +140,7 @@ pub async fn import_classes(pool: &PgPool, data: &Value) -> anyhow::Result<()> {
                     .as_array()
                     .and_then(|arr| arr.first())
                     .and_then(|v| v.as_str())
-                    .and_then(|s| parse_feature_ref(s))
+                    .and_then(parse_feature_ref)
                     .map(|r| r.level as i32)
                     .unwrap_or(3);
 

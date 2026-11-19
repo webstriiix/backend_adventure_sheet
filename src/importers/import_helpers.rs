@@ -1,3 +1,6 @@
+// Preserve nested conditionals for parsing feature references
+#![allow(clippy::collapsible_if)]
+
 use serde_json::Value;
 use sqlx::PgPool;
 

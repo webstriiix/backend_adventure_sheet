@@ -1,3 +1,6 @@
+// Preserve nested conditionals for validating dynamic race option choices
+#![allow(clippy::collapsible_if)]
+
 use crate::models::race_options::RaceOption;
 use crate::{
     db::AppState,

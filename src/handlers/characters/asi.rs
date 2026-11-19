@@ -1,3 +1,6 @@
+// Preserve nested condition checks for readability in complex feat prerequisite evaluations
+#![allow(clippy::collapsible_if)]
+
 use super::{get_user_id, verify_character_ownership};
 use crate::{
     db::AppState,
@@ -248,10 +251,7 @@ pub async fn choose_asi_or_feat(
 
     tracing::info!(character_id = %character_id, "Saving Wizard Step: ASI or Feat Selection");
 
-    let level = payload.gained_at_level.unwrap_or_else(|| {
-        // Use current total level from character_classes if not provided
-        0
-    });
+    let level = payload.gained_at_level.unwrap_or(0);
 
     // Resolve level from character if not provided
     let resolved_level: i32 = if level == 0 {
@@ -282,7 +282,7 @@ pub async fn choose_asi_or_feat(
     let asi_levels = class_info
         .as_ref()
         .and_then(|r| r.asi_levels.as_ref())
-        .map(|v| v.clone())
+        .cloned()
         .unwrap_or_default();
 
     if !asi_levels.contains(&resolved_level) {

@@ -47,7 +47,7 @@ pub(super) fn get_user_id(headers: &HeaderMap, secret: &str) -> Result<Uuid> {
 
     let claims = auth::decode_token(token, secret).map_err(|_| AppError::Unauthorized)?;
 
-    Ok(Uuid::parse_str(&claims.sub).map_err(|_| AppError::Unauthorized)?)
+    Uuid::parse_str(&claims.sub).map_err(|_| AppError::Unauthorized)
 }
 
 pub(super) async fn verify_character_ownership(
