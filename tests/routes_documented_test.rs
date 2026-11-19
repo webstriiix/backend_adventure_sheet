@@ -161,4 +161,3 @@ fn test_openapi_paths_cover_all_axum_routes() {
         );
     }
 }
-

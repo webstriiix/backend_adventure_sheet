@@ -24,7 +24,7 @@ pub async fn trigger_import(
 
     full_json_importer::import_everything(&state.db, &content)
         .await
-        .map_err(|e| crate::error::AppError::Internal(e))?;
+        .map_err(crate::error::AppError::Internal)?;
 
     Ok(StatusCode::OK)
 }
@@ -47,7 +47,7 @@ pub async fn trigger_import_spell_classes(
 
     full_json_importer::import_spell_classes(&state.db, &content)
         .await
-        .map_err(|e| crate::error::AppError::Internal(e))?;
+        .map_err(crate::error::AppError::Internal)?;
 
     Ok(StatusCode::OK)
 }

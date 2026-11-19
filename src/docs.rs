@@ -1,4 +1,3 @@
-use utoipa::OpenApi;
 use crate::{
     error::ErrorResponse,
     handlers::{
@@ -33,6 +32,7 @@ use crate::{
         users::User,
     },
 };
+use utoipa::OpenApi;
 
 #[derive(OpenApi)]
 #[openapi(

@@ -1,12 +1,18 @@
 use crate::{
     db::AppState,
     docs::ApiDoc,
+    error::ErrorResponse,
     handlers::{admin, auth, characters, classes, compendium},
 };
 use axum::{
-    Router,
+    Json, Router,
+    extract::{DefaultBodyLimit, Request, State},
+    http::{HeaderMap, StatusCode},
+    middleware::{self, Next},
+    response::{IntoResponse, Response},
     routing::{delete, get, patch, post, put},
 };
+use subtle::ConstantTimeEq;
 use tower_http::services::ServeDir;
 use utoipa::OpenApi;
 use utoipa_swagger_ui::SwaggerUi;
@@ -15,7 +21,63 @@ async fn check_health() -> &'static str {
     "Server Good"
 }
 
-pub fn all_routes() -> Router<AppState> {
+/// Middleware layer for protecting admin routes.
+/// Checks `X-Admin-Token` or `Authorization: Bearer <token>` against state.config.admin_token.
+/// If `admin_token` is None or empty, strictly rejects (fail-closed).
+async fn require_admin_auth(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+    request: Request,
+    next: Next,
+) -> Response {
+    let configured_token = match &state.config.admin_token {
+        Some(token) if !token.trim().is_empty() => token.trim(),
+        _ => {
+            return (
+                StatusCode::UNAUTHORIZED,
+                Json(ErrorResponse {
+                    error: "Admin access disabled or unconfigured".into(),
+                }),
+            )
+                .into_response();
+        }
+    };
+
+    // Check X-Admin-Token header first, then Authorization Bearer
+    let provided_token = if let Some(header_val) = headers.get("X-Admin-Token") {
+        header_val.to_str().ok()
+    } else if let Some(auth_val) = headers.get("Authorization") {
+        auth_val
+            .to_str()
+            .ok()
+            .and_then(|s| s.strip_prefix("Bearer "))
+    } else {
+        None
+    };
+
+    let is_valid = match provided_token {
+        Some(token) => {
+            let a = token.trim().as_bytes();
+            let b = configured_token.as_bytes();
+            a.len() == b.len() && a.ct_eq(b).into()
+        }
+        None => false,
+    };
+
+    if !is_valid {
+        return (
+            StatusCode::UNAUTHORIZED,
+            Json(ErrorResponse {
+                error: "Unauthorized: Invalid or missing admin token".into(),
+            }),
+        )
+            .into_response();
+    }
+
+    next.run(request).await
+}
+
+pub fn all_routes(state: &AppState) -> Router<AppState> {
     let auth_routes = Router::new()
         .route("/signup", post(auth::signup))
         .route("/login", post(auth::login));
@@ -181,17 +243,15 @@ pub fn all_routes() -> Router<AppState> {
         .route(
             "/import/spell-classes",
             post(admin::trigger_import_spell_classes),
-        );
+        )
+        .route_layer(middleware::from_fn_with_state(
+            state.clone(),
+            require_admin_auth,
+        ))
+        .layer(DefaultBodyLimit::max(50 * 1024 * 1024)); // 50MB for large JSON imports
 
     let image_dir = std::env::var("IMAGE_ASSETS_DIR")
         .unwrap_or_else(|_| "adventure_sheet_json/img".to_string());
-
-    let enable_swagger = std::env::var("ENABLE_SWAGGER")
-        .map(|v| v.to_lowercase() == "true" || v == "1")
-        .unwrap_or_else(|_| {
-            let env_name = std::env::var("APP_ENV").unwrap_or_else(|_| "development".into());
-            env_name.to_lowercase() != "production"
-        });
 
     let mut router = Router::new()
         .route("/check_health", get(check_health))
@@ -202,10 +262,9 @@ pub fn all_routes() -> Router<AppState> {
         .merge(admin_routes)
         .nest_service("/images", ServeDir::new(image_dir));
 
-    if enable_swagger {
-        router = router.merge(
-            SwaggerUi::new("/swagger-ui").url("/api-docs/openapi.json", ApiDoc::openapi()),
-        );
+    if state.config.enable_swagger {
+        router = router
+            .merge(SwaggerUi::new("/swagger-ui").url("/api-docs/openapi.json", ApiDoc::openapi()));
     }
 
     router

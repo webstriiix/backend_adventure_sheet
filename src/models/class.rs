@@ -16,7 +16,7 @@ pub struct Class {
     pub skill_choices: Value, // JSONB
     pub starting_equipment: Value,
     pub multiclass_requirements: Option<Value>,
-    pub class_table: Value, // JSONB — level/slot progression
+    pub class_table: Value,               // JSONB — level/slot progression
     pub spell_slots: Option<Value>, // JSONB — rowsSpellProgression extracted from classTableGroups
     pub additional_spells: Option<Value>, // JSONB — always-prepared/known spells from class features
     pub subclass_title: String,

@@ -43,7 +43,11 @@ pub async fn import_optional_features(pool: &PgPool, data: &Value) -> anyhow::Re
         }
     }
 
-    tracing::info!(count = opt_features.len(), "Successfully imported {} optional feature records.", opt_features.len());
+    tracing::info!(
+        count = opt_features.len(),
+        "Successfully imported {} optional feature records.",
+        opt_features.len()
+    );
 
     Ok(())
 }

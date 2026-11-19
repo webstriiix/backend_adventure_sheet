@@ -1,6 +1,6 @@
 use super::import_helpers::{get_source_id, upsert_source};
 use bigdecimal::FromPrimitive;
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 use sqlx::PgPool;
 use tracing;
 
@@ -72,7 +72,11 @@ pub async fn import_items(pool: &PgPool, data: &Value) -> anyhow::Result<()> {
         .await?;
     }
 
-    tracing::info!(count = all_items.len(), "Successfully imported {} item records.", all_items.len());
+    tracing::info!(
+        count = all_items.len(),
+        "Successfully imported {} item records.",
+        all_items.len()
+    );
 
     Ok(())
 }

@@ -21,10 +21,13 @@ async fn main() {
     // Run migrations automatically
     db::run_migrations(&pool).await;
 
-    let state = db::AppState { db: pool, config: config.clone() };
+    let state = db::AppState {
+        db: pool,
+        config: config.clone(),
+    };
 
     let app = Router::new()
-        .nest("/api/v1", routes::all_routes())
+        .nest("/api/v1", routes::all_routes(&state))
         .with_state(state.clone())
         .layer(CorsLayer::permissive())
         .layer(DefaultBodyLimit::max(5 * 1024 * 1024)) // 5mb

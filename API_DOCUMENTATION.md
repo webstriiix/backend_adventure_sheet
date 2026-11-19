@@ -7,9 +7,27 @@
 - **Swagger UI:** `http://localhost:8080/api/v1/swagger-ui/`
 - **OpenAPI 3.0 JSON Spec:** `http://localhost:8080/api/v1/api-docs/openapi.json`
 
-*(Catatan: Swagger UI dan OpenAPI JSON spec aktif secara default pada environment development/staging, dan dinonaktifkan secara default pada production kecuali `ENABLE_SWAGGER=true`).*
+*(Catatan: Swagger UI dan OpenAPI JSON spec dinonaktifkan secara default di semua environment demi keamanan. Untuk mengaktifkannya, set `ENABLE_SWAGGER=true`).*
 
 ## Authentication
+
+All protected user endpoints require a JWT Bearer token in the `Authorization` header:
+
+```
+Authorization: Bearer <token>
+```
+
+Tokens are issued on signup/login and expire after **30 days**.
+
+### Admin Authentication
+
+All administrative endpoints (such as `POST /import` and `POST /import/spell-classes`) require an admin token passed via the `X-Admin-Token` header:
+
+```
+X-Admin-Token: <ADMIN_TOKEN>
+```
+
+Alternatively, `Authorization: Bearer <ADMIN_TOKEN>` is also accepted. If `ADMIN_TOKEN` is not configured or left empty on the server, all admin endpoints strictly fail-closed (return `401 Unauthorized`).
 
 All protected endpoints require a JWT Bearer token in the `Authorization` header:
 
