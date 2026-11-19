@@ -51,12 +51,12 @@ pub async fn select_race_lineage(
         .as_deref()
         .map(str::to_lowercase);
 
-    if let Some(ability) = &spellcasting_ability {
-        if !matches!(ability.as_str(), "int" | "wis" | "cha") {
-            return Err(AppError::BadRequest(
-                "spellcasting_ability must be 'int', 'wis', or 'cha'".into(),
-            ));
-        }
+    if let Some(ability) = &spellcasting_ability
+        && !matches!(ability.as_str(), "int" | "wis" | "cha")
+    {
+        return Err(AppError::BadRequest(
+            "spellcasting_ability must be 'int', 'wis', or 'cha'".into(),
+        ));
     }
 
     // Verify lineage exists and matches character's race
@@ -236,16 +236,16 @@ pub async fn grant_lineage_spells_for_character(pool: &PgPool, character_id: Uui
     // 4. Grant spells based on level (Level 3 and Level 5 innate spells)
     if let Some(spell_data) = &lineage.spell_data {
         // Level 3 spell
-        if total_level >= 3 {
-            if let Some(spell_name) = spell_data.get("level_3_spell").and_then(|v| v.as_str()) {
-                let _ = grant_single_lineage_spell(pool, character_id, spell_name).await;
-            }
+        if total_level >= 3
+            && let Some(spell_name) = spell_data.get("level_3_spell").and_then(|v| v.as_str())
+        {
+            let _ = grant_single_lineage_spell(pool, character_id, spell_name).await;
         }
         // Level 5 spell
-        if total_level >= 5 {
-            if let Some(spell_name) = spell_data.get("level_5_spell").and_then(|v| v.as_str()) {
-                let _ = grant_single_lineage_spell(pool, character_id, spell_name).await;
-            }
+        if total_level >= 5
+            && let Some(spell_name) = spell_data.get("level_5_spell").and_then(|v| v.as_str())
+        {
+            let _ = grant_single_lineage_spell(pool, character_id, spell_name).await;
         }
     }
 

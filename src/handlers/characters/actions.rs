@@ -1,3 +1,6 @@
+// Preserve nested if blocks for readability when traversing deeply nested dynamic JSON schemas
+#![allow(clippy::collapsible_if)]
+
 use super::{get_user_id, verify_character_ownership};
 use crate::models::action::{ActionItem, ActionPayload};
 use crate::{

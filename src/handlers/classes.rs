@@ -256,11 +256,11 @@ pub async fn get_class_resources(
             if let Some(labels) = g.get("colLabels").and_then(|v| v.as_array()) {
                 let mut col_index = None;
                 for (i, l) in labels.iter().enumerate() {
-                    if let Some(s) = l.as_str() {
-                        if s.to_lowercase().contains("channel divinity") {
-                            col_index = Some(i);
-                            break;
-                        }
+                    if let Some(s) = l.as_str()
+                        && s.to_lowercase().contains("channel divinity")
+                    {
+                        col_index = Some(i);
+                        break;
                     }
                 }
                 if let Some(ci) = col_index {

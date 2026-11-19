@@ -1,3 +1,6 @@
+// Preserve nested conditionals for parsing complex rich text and dynamic race JSON structures
+#![allow(clippy::collapsible_if)]
+
 use super::import_helpers::{get_race_id, get_source_id, upsert_source};
 use serde_json::{Value, json};
 use sqlx::PgPool;
