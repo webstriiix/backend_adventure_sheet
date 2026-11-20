@@ -1,4 +1,4 @@
-use super::{get_user_id, verify_character_ownership};
+use super::{AuthUser, verify_character_ownership};
 use crate::{
     db::AppState,
     error::{AppError, ErrorResponse, Result},
@@ -7,7 +7,6 @@ use crate::{
 use axum::{
     Json,
     extract::{Path, State},
-    http::HeaderMap,
 };
 use tracing;
 use uuid::Uuid;
@@ -29,10 +28,9 @@ use uuid::Uuid;
 )]
 pub async fn list_character_classes(
     State(state): State<AppState>,
-    headers: HeaderMap,
+    AuthUser(user_id): AuthUser,
     Path(character_id): Path<Uuid>,
 ) -> Result<Json<Vec<CharacterClassInfo>>> {
-    let user_id = get_user_id(&headers, &state.config.jwt_secret)?;
     verify_character_ownership(&state.db, character_id, user_id).await?;
 
     let rows = sqlx::query_as!(
@@ -83,11 +81,10 @@ pub async fn list_character_classes(
 )]
 pub async fn add_character_class(
     State(state): State<AppState>,
-    headers: HeaderMap,
+    AuthUser(user_id): AuthUser,
     Path(character_id): Path<Uuid>,
     Json(payload): Json<AddClassRequest>,
 ) -> Result<Json<Character>> {
-    let user_id = get_user_id(&headers, &state.config.jwt_secret)?;
     verify_character_ownership(&state.db, character_id, user_id).await?;
 
     let span = tracing::info_span!("wizard_add_class", %character_id, class_id = payload.class_id);
@@ -195,11 +192,10 @@ pub async fn add_character_class(
 )]
 pub async fn update_character_class(
     State(state): State<AppState>,
-    headers: HeaderMap,
+    AuthUser(user_id): AuthUser,
     Path((character_id, class_id)): Path<(Uuid, i32)>,
     Json(payload): Json<UpdateClassLevelRequest>,
 ) -> Result<Json<Character>> {
-    let user_id = get_user_id(&headers, &state.config.jwt_secret)?;
     verify_character_ownership(&state.db, character_id, user_id).await?;
 
     let span = tracing::info_span!("wizard_update_class_level", %character_id, %class_id);

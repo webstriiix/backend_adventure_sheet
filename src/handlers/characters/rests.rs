@@ -1,4 +1,4 @@
-use super::{get_user_id, verify_character_ownership};
+use super::{AuthUser, verify_character_ownership};
 use crate::{
     db::AppState,
     error::{ErrorResponse, Result},
@@ -7,7 +7,6 @@ use crate::{
 use axum::{
     Json,
     extract::{Path, State},
-    http::HeaderMap,
 };
 use uuid::Uuid;
 
@@ -29,11 +28,10 @@ use uuid::Uuid;
 )]
 pub async fn short_rest(
     State(state): State<AppState>,
-    headers: HeaderMap,
+    AuthUser(user_id): AuthUser,
     Path(character_id): Path<Uuid>,
     Json(payload): Json<ShortRestRequest>,
 ) -> Result<Json<Character>> {
-    let user_id = get_user_id(&headers, &state.config.jwt_secret)?;
     verify_character_ownership(&state.db, character_id, user_id).await?;
 
     let mut tx = state.db.begin().await?;
@@ -102,10 +100,9 @@ pub async fn short_rest(
 )]
 pub async fn long_rest(
     State(state): State<AppState>,
-    headers: HeaderMap,
+    AuthUser(user_id): AuthUser,
     Path(character_id): Path<Uuid>,
 ) -> Result<Json<Character>> {
-    let user_id = get_user_id(&headers, &state.config.jwt_secret)?;
     verify_character_ownership(&state.db, character_id, user_id).await?;
 
     let mut tx = state.db.begin().await?;

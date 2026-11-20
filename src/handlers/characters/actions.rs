@@ -1,7 +1,7 @@
 // Preserve nested if blocks for readability when traversing deeply nested dynamic JSON schemas
 #![allow(clippy::collapsible_if)]
 
-use super::{get_user_id, verify_character_ownership};
+use super::{AuthUser, verify_character_ownership};
 use crate::models::action::{ActionItem, ActionPayload};
 use crate::{
     db::AppState,
@@ -10,7 +10,6 @@ use crate::{
 use axum::{
     Json,
     extract::{Path, State},
-    http::HeaderMap,
 };
 use serde::Deserialize;
 use uuid::Uuid;
@@ -36,10 +35,9 @@ struct ActionFileData {
 )]
 pub async fn get_character_actions(
     State(state): State<AppState>,
-    headers: HeaderMap,
+    AuthUser(user_id): AuthUser,
     Path(id): Path<Uuid>,
 ) -> Result<Json<ActionPayload>> {
-    let user_id = get_user_id(&headers, &state.config.jwt_secret)?;
     verify_character_ownership(&state.db, id, user_id).await?;
 
     let mut payload = ActionPayload::default();

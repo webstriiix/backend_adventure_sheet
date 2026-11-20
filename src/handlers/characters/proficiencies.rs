@@ -1,4 +1,4 @@
-use super::{get_user_id, verify_character_ownership};
+use super::{AuthUser, verify_character_ownership};
 use crate::{
     db::AppState,
     error::{AppError, ErrorResponse, Result},
@@ -6,7 +6,7 @@ use crate::{
 use axum::{
     Json,
     extract::{Path, State},
-    http::{HeaderMap, StatusCode},
+    http::StatusCode,
 };
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
@@ -52,10 +52,9 @@ pub struct UpdateCharacterProficiency {
 )]
 pub async fn list_character_proficiencies(
     State(state): State<AppState>,
-    headers: HeaderMap,
+    AuthUser(user_id): AuthUser,
     Path(character_id): Path<Uuid>,
 ) -> Result<Json<Vec<CharacterProficiencyRow>>> {
-    let user_id = get_user_id(&headers, &state.config.jwt_secret)?;
     verify_character_ownership(&state.db, character_id, user_id).await?;
 
     let rows = sqlx::query_as!(
@@ -89,11 +88,10 @@ pub async fn list_character_proficiencies(
 )]
 pub async fn add_character_proficiency(
     State(state): State<AppState>,
-    headers: HeaderMap,
+    AuthUser(user_id): AuthUser,
     Path(character_id): Path<Uuid>,
     Json(payload): Json<AddCharacterProficiency>,
 ) -> Result<Json<CharacterProficiencyRow>> {
-    let user_id = get_user_id(&headers, &state.config.jwt_secret)?;
     verify_character_ownership(&state.db, character_id, user_id).await?;
 
     let category = payload.category.trim().to_lowercase();
@@ -177,10 +175,9 @@ pub async fn add_character_proficiency(
 )]
 pub async fn list_character_skills_only(
     State(state): State<AppState>,
-    headers: HeaderMap,
+    AuthUser(user_id): AuthUser,
     Path(character_id): Path<Uuid>,
 ) -> Result<Json<Vec<String>>> {
-    let user_id = get_user_id(&headers, &state.config.jwt_secret)?;
     verify_character_ownership(&state.db, character_id, user_id).await?;
 
     let skills = sqlx::query_scalar!(
@@ -213,11 +210,10 @@ pub async fn list_character_skills_only(
 )]
 pub async fn add_character_proficiencies_batch(
     State(state): State<AppState>,
-    headers: HeaderMap,
+    AuthUser(user_id): AuthUser,
     Path(character_id): Path<Uuid>,
     Json(payloads): Json<Vec<AddCharacterProficiency>>,
 ) -> Result<Json<Vec<CharacterProficiencyRow>>> {
-    let user_id = get_user_id(&headers, &state.config.jwt_secret)?;
     verify_character_ownership(&state.db, character_id, user_id).await?;
 
     let mut results = Vec::new();
@@ -305,11 +301,10 @@ pub async fn add_character_proficiencies_batch(
 )]
 pub async fn update_character_proficiency(
     State(state): State<AppState>,
-    headers: HeaderMap,
+    AuthUser(user_id): AuthUser,
     Path((character_id, prof_id)): Path<(Uuid, i32)>,
     Json(payload): Json<UpdateCharacterProficiency>,
 ) -> Result<Json<CharacterProficiencyRow>> {
-    let user_id = get_user_id(&headers, &state.config.jwt_secret)?;
     verify_character_ownership(&state.db, character_id, user_id).await?;
 
     let prof_type = payload.proficiency_type.trim().to_lowercase();
@@ -356,10 +351,9 @@ pub async fn update_character_proficiency(
 )]
 pub async fn remove_character_proficiency(
     State(state): State<AppState>,
-    headers: HeaderMap,
+    AuthUser(user_id): AuthUser,
     Path((character_id, prof_id)): Path<(Uuid, i32)>,
 ) -> Result<StatusCode> {
-    let user_id = get_user_id(&headers, &state.config.jwt_secret)?;
     verify_character_ownership(&state.db, character_id, user_id).await?;
 
     let result = sqlx::query!(

@@ -1,4 +1,4 @@
-use super::{get_user_id, verify_character_ownership};
+use super::{AuthUser, verify_character_ownership};
 use crate::{
     db::AppState,
     error::{AppError, ErrorResponse, Result},
@@ -6,7 +6,7 @@ use crate::{
 use axum::{
     Json,
     extract::{Path, State},
-    http::{HeaderMap, StatusCode},
+    http::StatusCode,
 };
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
@@ -49,10 +49,9 @@ pub struct CharacterFeatRow {
 )]
 pub async fn list_character_feats(
     State(state): State<AppState>,
-    headers: HeaderMap,
+    AuthUser(user_id): AuthUser,
     Path(character_id): Path<Uuid>,
 ) -> Result<Json<Vec<CharacterFeatRow>>> {
-    let user_id = get_user_id(&headers, &state.config.jwt_secret)?;
     verify_character_ownership(&state.db, character_id, user_id).await?;
 
     let rows = sqlx::query_as!(
@@ -84,11 +83,10 @@ pub async fn list_character_feats(
 )]
 pub async fn add_character_feat(
     State(state): State<AppState>,
-    headers: HeaderMap,
+    AuthUser(user_id): AuthUser,
     Path(character_id): Path<Uuid>,
     Json(payload): Json<AddCharacterFeat>,
 ) -> Result<Json<CharacterFeatRow>> {
-    let user_id = get_user_id(&headers, &state.config.jwt_secret)?;
     verify_character_ownership(&state.db, character_id, user_id).await?;
 
     // Look up feat to get uses info
@@ -148,10 +146,9 @@ pub async fn add_character_feat(
 )]
 pub async fn remove_character_feat(
     State(state): State<AppState>,
-    headers: HeaderMap,
+    AuthUser(user_id): AuthUser,
     Path((character_id, feat_id)): Path<(Uuid, i32)>,
 ) -> Result<StatusCode> {
-    let user_id = get_user_id(&headers, &state.config.jwt_secret)?;
     verify_character_ownership(&state.db, character_id, user_id).await?;
 
     let result = sqlx::query!(
@@ -193,11 +190,10 @@ pub struct UpdateFeatureUses {
 )]
 pub async fn update_feature_uses(
     State(state): State<AppState>,
-    headers: HeaderMap,
+    AuthUser(user_id): AuthUser,
     Path((character_id, feat_id)): Path<(Uuid, i32)>,
     Json(payload): Json<UpdateFeatureUses>,
 ) -> Result<Json<CharacterFeatRow>> {
-    let user_id = get_user_id(&headers, &state.config.jwt_secret)?;
     verify_character_ownership(&state.db, character_id, user_id).await?;
 
     let row = sqlx::query_as!(
