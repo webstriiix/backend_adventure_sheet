@@ -1,6 +1,7 @@
 // Preserve nested conditionals for validating dynamic race option choices
 #![allow(clippy::collapsible_if)]
 
+use super::{AuthUser, verify_character_ownership};
 use crate::models::race_options::RaceOption;
 use crate::{
     db::AppState,
@@ -9,7 +10,6 @@ use crate::{
 use axum::{
     Json,
     extract::{Path, State},
-    http::HeaderMap,
 };
 use serde::Deserialize;
 use serde_json::Value;
@@ -40,14 +40,12 @@ pub struct CreateCharacterRaceOption {
 )]
 pub async fn add_character_race_option(
     State(state): State<AppState>,
-    headers: HeaderMap,
+    AuthUser(user_id): AuthUser,
     Path(id): Path<Uuid>,
     Json(payload): Json<CreateCharacterRaceOption>,
 ) -> Result<Json<crate::models::race_options::CharacterRaceOption>> {
-    let user_id = super::get_user_id(&headers, &state.config.jwt_secret)?;
-
     // verify ownership
-    super::verify_character_ownership(&state.db, id, user_id).await?;
+    verify_character_ownership(&state.db, id, user_id).await?;
 
     // fetch race_option and validate
     let ro = sqlx::query_as!(

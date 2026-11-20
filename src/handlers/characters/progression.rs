@@ -1,4 +1,4 @@
-use super::{get_user_id, verify_character_ownership};
+use super::{AuthUser, verify_character_ownership};
 use crate::{
     db::AppState,
     error::{ErrorResponse, Result},
@@ -9,7 +9,6 @@ use crate::{
 use axum::{
     Json,
     extract::{Path, State},
-    http::HeaderMap,
 };
 use serde_json::Value;
 use uuid::Uuid;
@@ -31,10 +30,9 @@ use uuid::Uuid;
 )]
 pub async fn get_progression(
     State(state): State<AppState>,
-    headers: HeaderMap,
+    AuthUser(user_id): AuthUser,
     Path(character_id): Path<Uuid>,
 ) -> Result<Json<ProgressionManifest>> {
-    let user_id = get_user_id(&headers, &state.config.jwt_secret)?;
     verify_character_ownership(&state.db, character_id, user_id).await?;
 
     // Fetch primary class info

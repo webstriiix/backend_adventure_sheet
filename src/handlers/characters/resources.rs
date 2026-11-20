@@ -1,4 +1,4 @@
-use super::{get_user_id, verify_character_ownership};
+use super::{AuthUser, verify_character_ownership};
 use crate::{
     db::AppState,
     error::{AppError, ErrorResponse, Result},
@@ -9,7 +9,6 @@ use crate::{
 use axum::{
     Json,
     extract::{Path, State},
-    http::HeaderMap,
 };
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
@@ -40,12 +39,10 @@ pub struct UpdateDeathSaves {
 )]
 pub async fn update_death_saves(
     State(state): State<AppState>,
-    headers: HeaderMap,
+    AuthUser(user_id): AuthUser,
     Path(id): Path<Uuid>,
     Json(payload): Json<UpdateDeathSaves>,
 ) -> Result<Json<Character>> {
-    let user_id = get_user_id(&headers, &state.config.jwt_secret)?;
-
     let updated = sqlx::query!(
         r#"
         UPDATE characters SET
@@ -97,10 +94,9 @@ pub async fn update_death_saves(
 )]
 pub async fn get_spell_slots(
     State(state): State<AppState>,
-    headers: HeaderMap,
+    AuthUser(user_id): AuthUser,
     Path(character_id): Path<Uuid>,
 ) -> Result<Json<Vec<CharacterSpellSlot>>> {
-    let user_id = get_user_id(&headers, &state.config.jwt_secret)?;
     verify_character_ownership(&state.db, character_id, user_id).await?;
 
     let slots = sqlx::query_as!(
@@ -137,10 +133,9 @@ pub async fn get_spell_slots(
 )]
 pub async fn get_spell_slot(
     State(state): State<AppState>,
-    headers: HeaderMap,
+    AuthUser(user_id): AuthUser,
     Path((character_id, level)): Path<(Uuid, i32)>,
 ) -> Result<Json<CharacterSpellSlot>> {
-    let user_id = get_user_id(&headers, &state.config.jwt_secret)?;
     verify_character_ownership(&state.db, character_id, user_id).await?;
 
     let slot = sqlx::query_as!(
@@ -183,11 +178,10 @@ pub async fn get_spell_slot(
 )]
 pub async fn update_spell_slots(
     State(state): State<AppState>,
-    headers: HeaderMap,
+    AuthUser(user_id): AuthUser,
     Path((character_id, level)): Path<(Uuid, i32)>,
     Json(payload): Json<UpdateSpellSlot>,
 ) -> Result<Json<CharacterSpellSlot>> {
-    let user_id = get_user_id(&headers, &state.config.jwt_secret)?;
     verify_character_ownership(&state.db, character_id, user_id).await?;
 
     let row = sqlx::query_as!(
@@ -228,11 +222,10 @@ pub async fn update_spell_slots(
 )]
 pub async fn update_hit_dice(
     State(state): State<AppState>,
-    headers: HeaderMap,
+    AuthUser(user_id): AuthUser,
     Path((character_id, size)): Path<(Uuid, i32)>,
     Json(payload): Json<UpdateHitDice>,
 ) -> Result<Json<CharacterHitDice>> {
-    let user_id = get_user_id(&headers, &state.config.jwt_secret)?;
     verify_character_ownership(&state.db, character_id, user_id).await?;
 
     let row = sqlx::query_as!(
@@ -287,11 +280,10 @@ pub struct CharacterResourcePoolRow {
 )]
 pub async fn update_resource_uses(
     State(state): State<AppState>,
-    headers: HeaderMap,
+    AuthUser(user_id): AuthUser,
     Path((character_id, resource_name)): Path<(Uuid, String)>,
     Json(payload): Json<UpdateResourceUses>,
 ) -> Result<Json<CharacterResourcePoolRow>> {
-    let user_id = get_user_id(&headers, &state.config.jwt_secret)?;
     verify_character_ownership(&state.db, character_id, user_id).await?;
 
     let row = sqlx::query_as!(

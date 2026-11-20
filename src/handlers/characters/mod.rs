@@ -27,15 +27,37 @@ pub use rests::*;
 pub use spells::*;
 
 use crate::{
+    db::AppState,
     error::{AppError, Result},
     services::auth,
 };
-use axum::http::HeaderMap;
+use axum::{
+    extract::FromRequestParts,
+    http::{HeaderMap, request::Parts},
+};
 use sqlx::PgPool;
 use uuid::Uuid;
 
-/// Extract user_id from "Authorization: Bearer <token>"
-pub(super) fn get_user_id(headers: &HeaderMap, secret: &str) -> Result<Uuid> {
+/// Extracted, already-authenticated user id. Any character handler that takes
+/// this parameter requires a valid `Authorization: Bearer <token>` header;
+/// extraction fails with 401 before the handler body runs.
+#[derive(Debug, Clone, Copy)]
+pub struct AuthUser(pub Uuid);
+
+impl FromRequestParts<AppState> for AuthUser {
+    type Rejection = AppError;
+
+    async fn from_request_parts(
+        parts: &mut Parts,
+        state: &AppState,
+    ) -> std::result::Result<Self, Self::Rejection> {
+        let user_id = extract_user_id(&parts.headers, &state.config.jwt_secret)?;
+        Ok(Self(user_id))
+    }
+}
+
+/// Shared bearer-token parsing used by AuthUser extraction.
+fn extract_user_id(headers: &HeaderMap, secret: &str) -> Result<Uuid> {
     let auth_header = headers
         .get("Authorization")
         .and_then(|h| h.to_str().ok())

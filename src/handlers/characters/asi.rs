@@ -1,7 +1,7 @@
 // Preserve nested condition checks for readability in complex feat prerequisite evaluations
 #![allow(clippy::collapsible_if)]
 
-use super::{get_user_id, verify_character_ownership};
+use super::{AuthUser, verify_character_ownership};
 use crate::{
     db::AppState,
     error::{ErrorResponse, Result},
@@ -13,7 +13,6 @@ use crate::{
 use axum::{
     Json,
     extract::{Path, State},
-    http::HeaderMap,
 };
 use tracing;
 use uuid::Uuid;
@@ -35,10 +34,9 @@ use uuid::Uuid;
 )]
 pub async fn list_asi_history(
     State(state): State<AppState>,
-    headers: HeaderMap,
+    AuthUser(user_id): AuthUser,
     Path(character_id): Path<Uuid>,
 ) -> Result<Json<Vec<AsiChoice>>> {
-    let user_id = get_user_id(&headers, &state.config.jwt_secret)?;
     verify_character_ownership(&state.db, character_id, user_id).await?;
 
     let choices = sqlx::query_as!(
@@ -74,10 +72,9 @@ pub async fn list_asi_history(
 )]
 pub async fn list_available_feats(
     State(state): State<AppState>,
-    headers: axum::http::HeaderMap,
+    AuthUser(user_id): AuthUser,
     Path(character_id): Path<uuid::Uuid>,
 ) -> Result<Json<Vec<Feat>>> {
-    let user_id = get_user_id(&headers, &state.config.jwt_secret)?;
     verify_character_ownership(&state.db, character_id, user_id).await?;
 
     let character = sqlx::query_as!(
@@ -239,11 +236,10 @@ pub async fn list_available_feats(
 )]
 pub async fn choose_asi_or_feat(
     State(state): State<AppState>,
-    headers: axum::http::HeaderMap,
+    AuthUser(user_id): AuthUser,
     Path(character_id): Path<uuid::Uuid>,
     Json(payload): Json<AsiChoiceRequest>,
 ) -> Result<Json<Character>> {
-    let user_id = get_user_id(&headers, &state.config.jwt_secret)?;
     verify_character_ownership(&state.db, character_id, user_id).await?;
 
     let span = tracing::info_span!("wizard_asi_choice", %character_id);

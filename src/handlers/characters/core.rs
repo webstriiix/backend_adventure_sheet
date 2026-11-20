@@ -1,4 +1,4 @@
-use super::get_user_id;
+use super::AuthUser;
 use crate::{
     db::AppState,
     error::{AppError, ErrorResponse, Result},
@@ -7,7 +7,7 @@ use crate::{
 use axum::{
     Json,
     extract::{Path, State},
-    http::{HeaderMap, StatusCode},
+    http::StatusCode,
 };
 use tracing;
 use uuid::Uuid;
@@ -25,10 +25,8 @@ use uuid::Uuid;
 )]
 pub async fn list_characters(
     State(state): State<AppState>,
-    headers: HeaderMap,
+    AuthUser(user_id): AuthUser,
 ) -> Result<Json<Vec<Character>>> {
-    let user_id = get_user_id(&headers, &state.config.jwt_secret)?;
-
     let characters = sqlx::query_as!(
         Character,
         r#"
@@ -63,11 +61,9 @@ pub async fn list_characters(
 )]
 pub async fn get_character(
     State(state): State<AppState>,
-    headers: HeaderMap,
+    AuthUser(user_id): AuthUser,
     Path(id): Path<Uuid>,
 ) -> Result<Json<Character>> {
-    let user_id = get_user_id(&headers, &state.config.jwt_secret)?;
-
     let character = sqlx::query_as!(
         Character,
         r#"
@@ -101,10 +97,9 @@ pub async fn get_character(
 )]
 pub async fn create_character(
     State(state): State<AppState>,
-    headers: HeaderMap,
+    AuthUser(user_id): AuthUser,
     Json(payload): Json<CreateCharacter>,
 ) -> Result<Json<Character>> {
-    let user_id = get_user_id(&headers, &state.config.jwt_secret)?;
     let span = tracing::info_span!("wizard_create_character", %user_id);
     let _guard = span.enter();
 
@@ -335,11 +330,10 @@ fn xp_to_level(xp: i32) -> i32 {
 )]
 pub async fn update_character(
     State(state): State<AppState>,
-    headers: HeaderMap,
+    AuthUser(user_id): AuthUser,
     Path(id): Path<Uuid>,
     Json(payload): Json<UpdateCharacter>,
 ) -> Result<Json<Character>> {
-    let user_id = get_user_id(&headers, &state.config.jwt_secret)?;
     let span = tracing::info_span!("wizard_update_character", %id, %user_id);
     let _guard = span.enter();
 
@@ -510,11 +504,9 @@ pub async fn update_character(
 )]
 pub async fn delete_character(
     State(state): State<AppState>,
-    headers: HeaderMap,
+    AuthUser(user_id): AuthUser,
     Path(id): Path<Uuid>,
 ) -> Result<StatusCode> {
-    let user_id = get_user_id(&headers, &state.config.jwt_secret)?;
-
     let result = sqlx::query!(
         "DELETE FROM characters WHERE id = $1 AND user_id = $2",
         id,

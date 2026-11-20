@@ -1,4 +1,4 @@
-use super::{get_user_id, verify_character_ownership};
+use super::{AuthUser, verify_character_ownership};
 use crate::{
     db::AppState,
     error::{AppError, ErrorResponse, Result},
@@ -6,7 +6,7 @@ use crate::{
 use axum::{
     Json,
     extract::{Path, State},
-    http::{HeaderMap, StatusCode},
+    http::StatusCode,
 };
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
@@ -46,10 +46,9 @@ pub struct CharacterSpellRow {
 )]
 pub async fn list_character_spells(
     State(state): State<AppState>,
-    headers: HeaderMap,
+    AuthUser(user_id): AuthUser,
     Path(character_id): Path<Uuid>,
 ) -> Result<Json<Vec<CharacterSpellRow>>> {
-    let user_id = get_user_id(&headers, &state.config.jwt_secret)?;
     verify_character_ownership(&state.db, character_id, user_id).await?;
 
     let rows = sqlx::query_as!(
@@ -81,11 +80,10 @@ pub async fn list_character_spells(
 )]
 pub async fn add_character_spell(
     State(state): State<AppState>,
-    headers: HeaderMap,
+    AuthUser(user_id): AuthUser,
     Path(character_id): Path<Uuid>,
     Json(payload): Json<AddCharacterSpell>,
 ) -> Result<Json<CharacterSpellRow>> {
-    let user_id = get_user_id(&headers, &state.config.jwt_secret)?;
     verify_character_ownership(&state.db, character_id, user_id).await?;
 
     let row = sqlx::query_as!(
@@ -124,11 +122,10 @@ pub async fn add_character_spell(
 )]
 pub async fn update_character_spell(
     State(state): State<AppState>,
-    headers: HeaderMap,
+    AuthUser(user_id): AuthUser,
     Path((character_id, spell_id)): Path<(Uuid, i32)>,
     Json(payload): Json<UpdateCharacterSpell>,
 ) -> Result<Json<CharacterSpellRow>> {
-    let user_id = get_user_id(&headers, &state.config.jwt_secret)?;
     verify_character_ownership(&state.db, character_id, user_id).await?;
 
     let row = sqlx::query_as!(
@@ -167,10 +164,9 @@ pub async fn update_character_spell(
 )]
 pub async fn remove_character_spell(
     State(state): State<AppState>,
-    headers: HeaderMap,
+    AuthUser(user_id): AuthUser,
     Path((character_id, spell_id)): Path<(Uuid, i32)>,
 ) -> Result<StatusCode> {
-    let user_id = get_user_id(&headers, &state.config.jwt_secret)?;
     verify_character_ownership(&state.db, character_id, user_id).await?;
 
     let result = sqlx::query!(
