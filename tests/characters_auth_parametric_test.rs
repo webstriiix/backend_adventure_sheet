@@ -1,5 +1,8 @@
 mod common;
 
+use adventure_sheets::config::Config;
+use adventure_sheets::db::AppState;
+use adventure_sheets::routes::app_openapi;
 use axum::{
     body::Body,
     http::{Method, Request, StatusCode},
@@ -8,247 +11,195 @@ use common::TestApp;
 use sqlx::PgPool;
 use tower::ServiceExt;
 
-/// All 42 protected endpoints under /characters in `src/routes/mod.rs`.
-/// Each route is defined as (Method, Path template, Sample payload for body-bearing requests)
-const CHARACTER_ENDPOINTS: &[(Method, &str, Option<&str>)] = &[
-    // Core CRUD
-    (Method::GET, "/characters", None),
+/// Sample request payloads for body-bearing operations, keyed by
+/// `"<method> <path>"`. Paths use the OpenAPI `{param}` template form and are
+/// substituted to concrete values by `concrete_path`.
+///
+/// This table only holds *payloads*; the operation list itself is derived from
+/// the router-built OpenAPI document in `character_endpoints()` below, so a new
+/// `/characters` route cannot be silently left out of the auth sweep.
+const PAYLOADS: &[(&str, &str)] = &[
     (
-        Method::POST,
-        "/characters",
-        Some(
-            r#"{"name":"Hero","class_id":1,"str":10,"dex":10,"con":10,"int":10,"wis":10,"cha":10,"max_hp":10}"#,
-        ),
+        "post /characters",
+        r#"{"name":"Hero","class_id":1,"str":10,"dex":10,"con":10,"int":10,"wis":10,"cha":10,"max_hp":10}"#,
+    ),
+    ("put /characters/{id}", r#"{"name":"Hero Updated"}"#),
+    ("post /characters/{id}/classes", r#"{"class_id":1}"#),
+    (
+        "patch /characters/{id}/classes/{class_id}",
+        r#"{"level":2}"#,
+    ),
+    ("post /characters/{id}/feats", r#"{"feat_id":1}"#),
+    (
+        "post /characters/{id}/spells",
+        r#"{"spell_id":1,"is_prepared":true}"#,
     ),
     (
-        Method::GET,
-        "/characters/00000000-0000-0000-0000-000000000001",
-        None,
+        "put /characters/{id}/spells/{spell_id}",
+        r#"{"is_prepared":false}"#,
     ),
     (
-        Method::PUT,
-        "/characters/00000000-0000-0000-0000-000000000001",
-        Some(r#"{"name":"Hero Updated"}"#),
+        "post /characters/{id}/inventory",
+        r#"{"item_id":1,"quantity":1}"#,
     ),
     (
-        Method::DELETE,
-        "/characters/00000000-0000-0000-0000-000000000001",
-        None,
-    ),
-    // Classes
-    (
-        Method::GET,
-        "/characters/00000000-0000-0000-0000-000000000001/classes",
-        None,
+        "put /characters/{id}/inventory/{inventory_id}",
+        r#"{"quantity":2}"#,
     ),
     (
-        Method::POST,
-        "/characters/00000000-0000-0000-0000-000000000001/classes",
-        Some(r#"{"class_id":1}"#),
+        "patch /characters/{id}/death-saves",
+        r#"{"successes":1,"failures":0}"#,
     ),
     (
-        Method::PATCH,
-        "/characters/00000000-0000-0000-0000-000000000001/classes/1",
-        Some(r#"{"level":2}"#),
-    ),
-    // Feats
-    (
-        Method::GET,
-        "/characters/00000000-0000-0000-0000-000000000001/feats",
-        None,
+        "patch /characters/{id}/spell-slots/{level}",
+        r#"{"expended":1}"#,
     ),
     (
-        Method::POST,
-        "/characters/00000000-0000-0000-0000-000000000001/feats",
-        Some(r#"{"feat_id":1}"#),
+        "patch /characters/{id}/hit-dice/{size}",
+        r#"{"expended":1}"#,
     ),
     (
-        Method::DELETE,
-        "/characters/00000000-0000-0000-0000-000000000001/feats/1",
-        None,
-    ),
-    // Spells
-    (
-        Method::GET,
-        "/characters/00000000-0000-0000-0000-000000000001/spells",
-        None,
+        "patch /characters/{id}/features/{feat_id}",
+        r#"{"uses_remaining":2}"#,
     ),
     (
-        Method::POST,
-        "/characters/00000000-0000-0000-0000-000000000001/spells",
-        Some(r#"{"spell_id":1,"is_prepared":true}"#),
+        "patch /characters/{id}/resources/{resource_name}",
+        r#"{"uses_remaining":3}"#,
     ),
     (
-        Method::PUT,
-        "/characters/00000000-0000-0000-0000-000000000001/spells/1",
-        Some(r#"{"is_prepared":false}"#),
+        "post /characters/{id}/short-rest",
+        r#"{"hit_dice_spent":[]}"#,
     ),
     (
-        Method::DELETE,
-        "/characters/00000000-0000-0000-0000-000000000001/spells/1",
-        None,
-    ),
-    // Inventory
-    (
-        Method::GET,
-        "/characters/00000000-0000-0000-0000-000000000001/inventory",
-        None,
+        "post /characters/{id}/asi-choice",
+        r#"{"stat_bumps":{"str":2}}"#,
     ),
     (
-        Method::POST,
-        "/characters/00000000-0000-0000-0000-000000000001/inventory",
-        Some(r#"{"item_id":1,"quantity":1}"#),
+        "post /characters/{id}/proficiencies",
+        r#"{"category":"skill","name":"Athletics"}"#,
     ),
     (
-        Method::PUT,
-        "/characters/00000000-0000-0000-0000-000000000001/inventory/1",
-        Some(r#"{"quantity":2}"#),
+        "post /characters/{id}/proficiencies/batch",
+        r#"[{"category":"skill","name":"Stealth"}]"#,
     ),
     (
-        Method::DELETE,
-        "/characters/00000000-0000-0000-0000-000000000001/inventory/1",
-        None,
-    ),
-    // Resource tracking
-    (
-        Method::PATCH,
-        "/characters/00000000-0000-0000-0000-000000000001/death-saves",
-        Some(r#"{"successes":1,"failures":0}"#),
+        "patch /characters/{id}/proficiencies/{prof_id}",
+        r#"{"proficiency_type":"expertise"}"#,
     ),
     (
-        Method::GET,
-        "/characters/00000000-0000-0000-0000-000000000001/spell-slots",
-        None,
+        "post /characters/{id}/race-options",
+        r#"{"race_option_id":1,"selected_choices":{}}"#,
     ),
     (
-        Method::GET,
-        "/characters/00000000-0000-0000-0000-000000000001/spell-slots/1",
-        None,
-    ),
-    (
-        Method::PATCH,
-        "/characters/00000000-0000-0000-0000-000000000001/spell-slots/1",
-        Some(r#"{"expended":1}"#),
-    ),
-    (
-        Method::PATCH,
-        "/characters/00000000-0000-0000-0000-000000000001/hit-dice/8",
-        Some(r#"{"expended":1}"#),
-    ),
-    (
-        Method::PATCH,
-        "/characters/00000000-0000-0000-0000-000000000001/features/1",
-        Some(r#"{"uses_remaining":2}"#),
-    ),
-    (
-        Method::PATCH,
-        "/characters/00000000-0000-0000-0000-000000000001/resources/sorcery_points",
-        Some(r#"{"uses_remaining":3}"#),
-    ),
-    // Rests
-    (
-        Method::POST,
-        "/characters/00000000-0000-0000-0000-000000000001/short-rest",
-        Some(r#"{"hit_dice_spent":[]}"#),
-    ),
-    (
-        Method::POST,
-        "/characters/00000000-0000-0000-0000-000000000001/long-rest",
-        None,
-    ),
-    // ASI & Progression
-    (
-        Method::GET,
-        "/characters/00000000-0000-0000-0000-000000000001/asi-history",
-        None,
-    ),
-    (
-        Method::GET,
-        "/characters/00000000-0000-0000-0000-000000000001/progression",
-        None,
-    ),
-    (
-        Method::GET,
-        "/characters/00000000-0000-0000-0000-000000000001/available-feats",
-        None,
-    ),
-    (
-        Method::POST,
-        "/characters/00000000-0000-0000-0000-000000000001/asi-choice",
-        Some(r#"{"stat_bumps":{"str":2}}"#),
-    ),
-    // Actions
-    (
-        Method::GET,
-        "/characters/00000000-0000-0000-0000-000000000001/actions",
-        None,
-    ),
-    // Proficiencies
-    (
-        Method::GET,
-        "/characters/00000000-0000-0000-0000-000000000001/proficiencies",
-        None,
-    ),
-    (
-        Method::POST,
-        "/characters/00000000-0000-0000-0000-000000000001/proficiencies",
-        Some(r#"{"category":"skill","name":"Athletics"}"#),
-    ),
-    (
-        Method::GET,
-        "/characters/00000000-0000-0000-0000-000000000001/proficiencies/skills",
-        None,
-    ),
-    (
-        Method::POST,
-        "/characters/00000000-0000-0000-0000-000000000001/proficiencies/batch",
-        Some(r#"[{"category":"skill","name":"Stealth"}]"#),
-    ),
-    (
-        Method::PATCH,
-        "/characters/00000000-0000-0000-0000-000000000001/proficiencies/1",
-        Some(r#"{"proficiency_type":"expertise"}"#),
-    ),
-    (
-        Method::DELETE,
-        "/characters/00000000-0000-0000-0000-000000000001/proficiencies/1",
-        None,
-    ),
-    // Race options & Lineages
-    (
-        Method::POST,
-        "/characters/00000000-0000-0000-0000-000000000001/race-options",
-        Some(r#"{"race_option_id":1,"selected_choices":{}}"#),
-    ),
-    (
-        Method::POST,
-        "/characters/00000000-0000-0000-0000-000000000001/race-lineage",
-        Some(r#"{"race_lineage_id":1}"#),
-    ),
-    (
-        Method::GET,
-        "/characters/00000000-0000-0000-0000-000000000001/race-lineage",
-        None,
+        "post /characters/{id}/race-lineage",
+        r#"{"race_lineage_id":1}"#,
     ),
 ];
+
+/// Deterministic value for every OpenAPI path parameter used under /characters.
+fn param_value(name: &str) -> &'static str {
+    match name {
+        "id" => "00000000-0000-0000-0000-000000000001",
+        "class_id" | "feat_id" | "spell_id" | "inventory_id" | "prof_id" => "1",
+        "level" => "1",
+        "size" => "8",
+        "resource_name" => "sorcery_points",
+        other => panic!("No sample value registered for path parameter `{other}`"),
+    }
+}
+
+/// Replaces `{param}` placeholders with concrete sample values.
+fn concrete_path(template: &str) -> String {
+    let mut out = String::with_capacity(template.len());
+    let mut rest = template;
+
+    while let Some(start) = rest.find('{') {
+        out.push_str(&rest[..start]);
+        let after = &rest[start + 1..];
+        let end = after
+            .find('}')
+            .unwrap_or_else(|| panic!("Unclosed path parameter in `{template}`"));
+        out.push_str(param_value(&after[..end]));
+        rest = &after[end + 1..];
+    }
+    out.push_str(rest);
+    out
+}
+
+fn dummy_state() -> AppState {
+    // Lazy pool: never connects, only used to build routes and the spec.
+    let pool = sqlx::postgres::PgPoolOptions::new()
+        .connect_lazy("postgres://user:password@localhost:5432/never_connected")
+        .expect("lazy pool should build without an available database");
+    let config = Config {
+        database_url: "postgres://user:password@localhost:5432/never_connected".to_string(),
+        jwt_secret: "test-secret".to_string(),
+        port: 8080,
+        enable_swagger: true,
+        admin_token: Some("test-admin-token".to_string()),
+    };
+    AppState { db: pool, config }
+}
+
+/// Every protected `/characters` operation, derived from the same
+/// `OpenApiRouter` that serves live traffic. Returned as
+/// (Method, concrete path, optional JSON payload).
+fn character_endpoints() -> Vec<(Method, String, Option<&'static str>)> {
+    let spec = app_openapi(&dummy_state());
+    let mut endpoints = Vec::new();
+
+    for (path, item) in spec.paths.paths.iter() {
+        if !path.starts_with("/characters") {
+            continue;
+        }
+
+        for (method, present) in [
+            (Method::GET, item.get.is_some()),
+            (Method::POST, item.post.is_some()),
+            (Method::PUT, item.put.is_some()),
+            (Method::DELETE, item.delete.is_some()),
+            (Method::PATCH, item.patch.is_some()),
+        ] {
+            if !present {
+                continue;
+            }
+
+            // Path parameter names in the spec may differ from our templates only
+            // by `{id}` vs `{character_id}`; normalise so payload keys stay stable.
+            let template = path.replace("{character_id}", "{id}");
+            let key = format!("{} {}", method.as_str().to_lowercase(), template);
+            let payload = PAYLOADS.iter().find(|(k, _)| *k == key).map(|(_, v)| *v);
+
+            endpoints.push((method, concrete_path(&template), payload));
+        }
+    }
+
+    endpoints
+}
 
 #[sqlx::test(migrations = "./migrations")]
 async fn test_all_character_endpoints_without_token_return_401(pool: PgPool) {
     let app = TestApp::new(pool);
 
+    let endpoints = character_endpoints();
+
+    // Derived from the router-built spec. Raw list is printed on failure so a new
+    // `/characters` route that is missing here is immediately visible.
     assert_eq!(
-        CHARACTER_ENDPOINTS.len(),
+        endpoints.len(),
         42,
-        "Parametric test must cover exactly all 42 character routes"
+        "Parametric test must cover exactly all 42 character routes, got {}. Endpoints: {:#?}",
+        endpoints.len(),
+        endpoints
     );
 
-    for (method, path, body) in CHARACTER_ENDPOINTS {
+    for (method, path, body) in &endpoints {
         let req_body = match body {
             Some(json) => Body::from(*json),
             None => Body::empty(),
         };
 
-        let mut req_builder = Request::builder().method(method.clone()).uri(*path);
+        let mut req_builder = Request::builder().method(method.clone()).uri(path.as_str());
         if body.is_some() {
             req_builder = req_builder.header("content-type", "application/json");
         }
@@ -275,7 +226,7 @@ async fn test_all_character_mutating_endpoints_with_malformed_body_without_token
 
     // Any mutating route with an invalid JSON body or empty body, but without token,
     // must still be rejected with 401 (AuthUser extractor runs before Json body parsing).
-    for (method, path, body) in CHARACTER_ENDPOINTS {
+    for (method, path, body) in character_endpoints() {
         if body.is_none() {
             continue;
         }
@@ -283,7 +234,7 @@ async fn test_all_character_mutating_endpoints_with_malformed_body_without_token
         // Test with totally invalid JSON body
         let req = Request::builder()
             .method(method.clone())
-            .uri(*path)
+            .uri(path.as_str())
             .header("content-type", "application/json")
             .body(Body::from("this is definitely not valid json {{{"))
             .unwrap();
@@ -302,7 +253,7 @@ async fn test_all_character_mutating_endpoints_with_malformed_body_without_token
         // Test with empty body and no content-type
         let req_empty = Request::builder()
             .method(method.clone())
-            .uri(*path)
+            .uri(path.as_str())
             .body(Body::empty())
             .unwrap();
 
@@ -324,7 +275,7 @@ async fn test_character_endpoints_with_invalid_uuid_path_without_token_return_40
     let app = TestApp::new(pool);
 
     // Replaces standard UUID with non-UUID segment "not-a-valid-uuid"
-    for (method, path, body) in CHARACTER_ENDPOINTS {
+    for (method, path, body) in character_endpoints() {
         if !path.contains("00000000-0000-0000-0000-000000000001") {
             continue;
         }
@@ -332,7 +283,7 @@ async fn test_character_endpoints_with_invalid_uuid_path_without_token_return_40
         let invalid_path = path.replace("00000000-0000-0000-0000-000000000001", "not-a-valid-uuid");
 
         let req_body = match body {
-            Some(json) => Body::from(*json),
+            Some(json) => Body::from(json),
             None => Body::empty(),
         };
 

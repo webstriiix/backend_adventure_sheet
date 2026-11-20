@@ -2,6 +2,8 @@
 #![allow(clippy::collapsible_if)]
 
 use super::{AuthUser, verify_character_ownership};
+use crate::error::ValidatedJson;
+use crate::error::WithJsonRejection;
 use crate::{
     db::AppState,
     error::{ErrorResponse, Result},
@@ -22,20 +24,24 @@ use uuid::Uuid;
     get,
     path = "/characters/{id}/asi-history",
     tag = "characters",
+    summary = "List ASI and feat choices made by a character",
     security(("bearerAuth" = [])),
     params(
         ("id" = Uuid, Path, description = "Character UUID")
     ),
     responses(
         (status = 200, description = "List chosen ASIs and Feats history", body = Vec<AsiChoice>),
+        (status = 400, description = "Bad request: malformed UUID", body = ErrorResponse),
         (status = 401, description = "Unauthorized", body = ErrorResponse),
-        (status = 404, description = "Character not found", body = ErrorResponse)
+        (status = 403, description = "Forbidden: character belongs to another user", body = ErrorResponse),
+        (status = 404, description = "Character not found", body = ErrorResponse),
+        (status = 500, description = "Internal server error", body = ErrorResponse)
     )
 )]
 pub async fn list_asi_history(
     State(state): State<AppState>,
     AuthUser(user_id): AuthUser,
-    Path(character_id): Path<Uuid>,
+    WithJsonRejection(Path(character_id)): WithJsonRejection<Path<Uuid>>,
 ) -> Result<Json<Vec<AsiChoice>>> {
     verify_character_ownership(&state.db, character_id, user_id).await?;
 
@@ -60,14 +66,18 @@ pub async fn list_asi_history(
     get,
     path = "/characters/{id}/available-feats",
     tag = "characters",
+    summary = "List feats whose prerequisites a character meets",
     security(("bearerAuth" = [])),
     params(
         ("id" = Uuid, Path, description = "Character UUID")
     ),
     responses(
         (status = 200, description = "List feats whose prerequisites the character meets", body = Vec<Feat>),
+        (status = 400, description = "Bad request: malformed UUID", body = ErrorResponse),
         (status = 401, description = "Unauthorized", body = ErrorResponse),
-        (status = 404, description = "Character not found", body = ErrorResponse)
+        (status = 403, description = "Forbidden: character belongs to another user", body = ErrorResponse),
+        (status = 404, description = "Character not found", body = ErrorResponse),
+        (status = 500, description = "Internal server error", body = ErrorResponse)
     )
 )]
 pub async fn list_available_feats(
@@ -80,7 +90,13 @@ pub async fn list_available_feats(
     let character = sqlx::query_as!(
         Character,
         r#"
-        SELECT c.*, cc.class_id
+        SELECT c.id, c.user_id, c.name, c.experience_pts, c.race_id, c.subrace_id,
+               c.background_id,
+               CASE WHEN cc.character_id IS NULL THEN NULL ELSE cc.class_id END AS class_id,
+               c.str, c.dex, c.con, c.int, c.wis, c.cha,
+               c.max_hp, c.current_hp, c.temp_hp, c.inspiration, c.notes,
+               c.death_saves_successes, c.death_saves_failures,
+               c.cp, c.sp, c.ep, c.gp, c.pp, c.created_at, c.updated_at, c.languages
         FROM characters c
         LEFT JOIN character_classes cc ON cc.character_id = c.id AND cc.is_primary = true
         WHERE c.id = $1
@@ -222,6 +238,7 @@ pub async fn list_available_feats(
     post,
     path = "/characters/{id}/asi-choice",
     tag = "characters",
+    summary = "Apply an ability score improvement or feat choice",
     security(("bearerAuth" = [])),
     params(
         ("id" = Uuid, Path, description = "Character UUID")
@@ -231,14 +248,18 @@ pub async fn list_available_feats(
         (status = 200, description = "ASI or Feat choice applied", body = Character),
         (status = 400, description = "Invalid choice or validation error", body = ErrorResponse),
         (status = 401, description = "Unauthorized", body = ErrorResponse),
-        (status = 404, description = "Character not found", body = ErrorResponse)
+        (status = 403, description = "Forbidden: character belongs to another user", body = ErrorResponse),
+        (status = 404, description = "Character not found", body = ErrorResponse),
+        (status = 409, description = "Conflict: choice already made for this level", body = ErrorResponse),
+        (status = 422, description = "Unprocessable: JSON deserialization failed"),
+        (status = 500, description = "Internal server error", body = ErrorResponse)
     )
 )]
 pub async fn choose_asi_or_feat(
     State(state): State<AppState>,
     AuthUser(user_id): AuthUser,
     Path(character_id): Path<uuid::Uuid>,
-    Json(payload): Json<AsiChoiceRequest>,
+    ValidatedJson(payload): ValidatedJson<AsiChoiceRequest>,
 ) -> Result<Json<Character>> {
     verify_character_ownership(&state.db, character_id, user_id).await?;
 
@@ -407,7 +428,13 @@ pub async fn choose_asi_or_feat(
     let updated = sqlx::query_as!(
         Character,
         r#"
-        SELECT c.*, cc.class_id
+        SELECT c.id, c.user_id, c.name, c.experience_pts, c.race_id, c.subrace_id,
+               c.background_id,
+               CASE WHEN cc.character_id IS NULL THEN NULL ELSE cc.class_id END AS class_id,
+               c.str, c.dex, c.con, c.int, c.wis, c.cha,
+               c.max_hp, c.current_hp, c.temp_hp, c.inspiration, c.notes,
+               c.death_saves_successes, c.death_saves_failures,
+               c.cp, c.sp, c.ep, c.gp, c.pp, c.created_at, c.updated_at, c.languages
         FROM characters c
         LEFT JOIN character_classes cc ON cc.character_id = c.id AND cc.is_primary = true
         WHERE c.id = $1

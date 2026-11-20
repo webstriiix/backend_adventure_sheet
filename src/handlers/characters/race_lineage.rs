@@ -1,4 +1,6 @@
 use super::{AuthUser, verify_character_ownership};
+use crate::error::ValidatedJson;
+use crate::error::WithJsonRejection;
 use crate::{
     db::AppState,
     error::{AppError, ErrorResponse, Result},
@@ -24,6 +26,7 @@ pub struct SelectRaceLineage {
     post,
     path = "/characters/{id}/race-lineage",
     tag = "characters",
+    summary = "Select a race lineage for a character",
     security(("bearerAuth" = [])),
     params(
         ("id" = Uuid, Path, description = "Character UUID")
@@ -33,14 +36,17 @@ pub struct SelectRaceLineage {
         (status = 200, description = "Race lineage selected and spells granted", body = crate::models::race_lineages::CharacterRaceLineage),
         (status = 400, description = "Invalid lineage selection or ability", body = ErrorResponse),
         (status = 401, description = "Unauthorized", body = ErrorResponse),
-        (status = 404, description = "Character not found", body = ErrorResponse)
+        (status = 403, description = "Forbidden: character belongs to another user", body = ErrorResponse),
+        (status = 404, description = "Character not found", body = ErrorResponse),
+        (status = 422, description = "Unprocessable: JSON deserialization failed"),
+        (status = 500, description = "Internal server error", body = ErrorResponse)
     )
 )]
 pub async fn select_race_lineage(
     State(state): State<AppState>,
     AuthUser(user_id): AuthUser,
-    Path(character_id): Path<Uuid>,
-    Json(payload): Json<SelectRaceLineage>,
+    WithJsonRejection(Path(character_id)): WithJsonRejection<Path<Uuid>>,
+    ValidatedJson(payload): ValidatedJson<SelectRaceLineage>,
 ) -> Result<Json<crate::models::race_lineages::CharacterRaceLineage>> {
     verify_character_ownership(&state.db, character_id, user_id).await?;
 
@@ -283,20 +289,24 @@ async fn grant_single_lineage_spell(
     get,
     path = "/characters/{id}/race-lineage",
     tag = "characters",
+    summary = "Get the selected race lineage of a character",
     security(("bearerAuth" = [])),
     params(
         ("id" = Uuid, Path, description = "Character UUID")
     ),
     responses(
         (status = 200, description = "Get selected character race lineage", body = Option<crate::models::race_lineages::CharacterRaceLineageResponse>),
+        (status = 400, description = "Bad request: malformed UUID", body = ErrorResponse),
         (status = 401, description = "Unauthorized", body = ErrorResponse),
-        (status = 404, description = "Character not found", body = ErrorResponse)
+        (status = 403, description = "Forbidden: character belongs to another user", body = ErrorResponse),
+        (status = 404, description = "Character not found", body = ErrorResponse),
+        (status = 500, description = "Internal server error", body = ErrorResponse)
     )
 )]
 pub async fn get_character_race_lineage(
     State(state): State<AppState>,
     AuthUser(user_id): AuthUser,
-    Path(character_id): Path<Uuid>,
+    WithJsonRejection(Path(character_id)): WithJsonRejection<Path<Uuid>>,
 ) -> Result<Json<Option<crate::models::race_lineages::CharacterRaceLineageResponse>>> {
     verify_character_ownership(&state.db, character_id, user_id).await?;
 

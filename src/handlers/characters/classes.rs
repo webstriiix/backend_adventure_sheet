@@ -1,4 +1,6 @@
 use super::{AuthUser, verify_character_ownership};
+use crate::error::ValidatedJson;
+use crate::error::WithJsonRejection;
 use crate::{
     db::AppState,
     error::{AppError, ErrorResponse, Result},
@@ -16,20 +18,24 @@ use uuid::Uuid;
     get,
     path = "/characters/{id}/classes",
     tag = "characters",
+    summary = "List classes and levels of a character",
     security(("bearerAuth" = [])),
     params(
         ("id" = Uuid, Path, description = "Character UUID")
     ),
     responses(
         (status = 200, description = "List character classes and levels", body = Vec<CharacterClassInfo>),
+        (status = 400, description = "Bad request: malformed UUID", body = ErrorResponse),
         (status = 401, description = "Unauthorized", body = ErrorResponse),
-        (status = 404, description = "Character not found", body = ErrorResponse)
+        (status = 403, description = "Forbidden: character belongs to another user", body = ErrorResponse),
+        (status = 404, description = "Character not found", body = ErrorResponse),
+        (status = 500, description = "Internal server error", body = ErrorResponse)
     )
 )]
 pub async fn list_character_classes(
     State(state): State<AppState>,
     AuthUser(user_id): AuthUser,
-    Path(character_id): Path<Uuid>,
+    WithJsonRejection(Path(character_id)): WithJsonRejection<Path<Uuid>>,
 ) -> Result<Json<Vec<CharacterClassInfo>>> {
     verify_character_ownership(&state.db, character_id, user_id).await?;
 
@@ -67,6 +73,7 @@ pub async fn list_character_classes(
     post,
     path = "/characters/{id}/classes",
     tag = "characters",
+    summary = "Add a class to a character (multiclassing)",
     security(("bearerAuth" = [])),
     params(
         ("id" = Uuid, Path, description = "Character UUID")
@@ -76,14 +83,18 @@ pub async fn list_character_classes(
         (status = 200, description = "Class added (multiclassing)", body = Character),
         (status = 400, description = "Multiclass prerequisites not met", body = ErrorResponse),
         (status = 401, description = "Unauthorized", body = ErrorResponse),
-        (status = 404, description = "Character or class not found", body = ErrorResponse)
+        (status = 403, description = "Forbidden: character belongs to another user", body = ErrorResponse),
+        (status = 404, description = "Character or class not found", body = ErrorResponse),
+        (status = 409, description = "Conflict: class already taken", body = ErrorResponse),
+        (status = 422, description = "Unprocessable: JSON deserialization failed"),
+        (status = 500, description = "Internal server error", body = ErrorResponse)
     )
 )]
 pub async fn add_character_class(
     State(state): State<AppState>,
     AuthUser(user_id): AuthUser,
-    Path(character_id): Path<Uuid>,
-    Json(payload): Json<AddClassRequest>,
+    WithJsonRejection(Path(character_id)): WithJsonRejection<Path<Uuid>>,
+    ValidatedJson(payload): ValidatedJson<AddClassRequest>,
 ) -> Result<Json<Character>> {
     verify_character_ownership(&state.db, character_id, user_id).await?;
 
@@ -95,7 +106,13 @@ pub async fn add_character_class(
     let character = sqlx::query_as!(
         Character,
         r#"
-        SELECT c.*, cc.class_id
+        SELECT c.id, c.user_id, c.name, c.experience_pts, c.race_id, c.subrace_id,
+               c.background_id,
+               CASE WHEN cc.character_id IS NULL THEN NULL ELSE cc.class_id END AS class_id,
+               c.str, c.dex, c.con, c.int, c.wis, c.cha,
+               c.max_hp, c.current_hp, c.temp_hp, c.inspiration, c.notes,
+               c.death_saves_successes, c.death_saves_failures,
+               c.cp, c.sp, c.ep, c.gp, c.pp, c.created_at, c.updated_at, c.languages
         FROM characters c
         LEFT JOIN character_classes cc ON cc.character_id = c.id AND cc.is_primary = true
         WHERE c.id = $1
@@ -159,7 +176,13 @@ pub async fn add_character_class(
     let character = sqlx::query_as!(
         Character,
         r#"
-        SELECT c.*, cc.class_id
+        SELECT c.id, c.user_id, c.name, c.experience_pts, c.race_id, c.subrace_id,
+               c.background_id,
+               CASE WHEN cc.character_id IS NULL THEN NULL ELSE cc.class_id END AS class_id,
+               c.str, c.dex, c.con, c.int, c.wis, c.cha,
+               c.max_hp, c.current_hp, c.temp_hp, c.inspiration, c.notes,
+               c.death_saves_successes, c.death_saves_failures,
+               c.cp, c.sp, c.ep, c.gp, c.pp, c.created_at, c.updated_at, c.languages
         FROM characters c
         LEFT JOIN character_classes cc ON cc.character_id = c.id AND cc.is_primary = true
         WHERE c.id = $1
@@ -177,6 +200,7 @@ pub async fn add_character_class(
     patch,
     path = "/characters/{id}/classes/{class_id}",
     tag = "characters",
+    summary = "Update level or subclass of a character class",
     security(("bearerAuth" = [])),
     params(
         ("id" = Uuid, Path, description = "Character UUID"),
@@ -187,14 +211,17 @@ pub async fn add_character_class(
         (status = 200, description = "Character class level or subclass updated", body = Character),
         (status = 400, description = "Total level exceeds 20 or subclass unlock requirements not met", body = ErrorResponse),
         (status = 401, description = "Unauthorized", body = ErrorResponse),
-        (status = 404, description = "Character or class not found", body = ErrorResponse)
+        (status = 403, description = "Forbidden: character belongs to another user", body = ErrorResponse),
+        (status = 404, description = "Character or class not found", body = ErrorResponse),
+        (status = 422, description = "Unprocessable: JSON deserialization failed"),
+        (status = 500, description = "Internal server error", body = ErrorResponse)
     )
 )]
 pub async fn update_character_class(
     State(state): State<AppState>,
     AuthUser(user_id): AuthUser,
     Path((character_id, class_id)): Path<(Uuid, i32)>,
-    Json(payload): Json<UpdateClassLevelRequest>,
+    ValidatedJson(payload): ValidatedJson<UpdateClassLevelRequest>,
 ) -> Result<Json<Character>> {
     verify_character_ownership(&state.db, character_id, user_id).await?;
 
@@ -265,7 +292,13 @@ pub async fn update_character_class(
     let character = sqlx::query_as!(
         Character,
         r#"
-        SELECT c.*, cc.class_id
+        SELECT c.id, c.user_id, c.name, c.experience_pts, c.race_id, c.subrace_id,
+               c.background_id,
+               CASE WHEN cc.character_id IS NULL THEN NULL ELSE cc.class_id END AS class_id,
+               c.str, c.dex, c.con, c.int, c.wis, c.cha,
+               c.max_hp, c.current_hp, c.temp_hp, c.inspiration, c.notes,
+               c.death_saves_successes, c.death_saves_failures,
+               c.cp, c.sp, c.ep, c.gp, c.pp, c.created_at, c.updated_at, c.languages
         FROM characters c
         LEFT JOIN character_classes cc ON cc.character_id = c.id AND cc.is_primary = true
         WHERE c.id = $1

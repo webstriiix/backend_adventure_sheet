@@ -1,4 +1,6 @@
 use super::{AuthUser, verify_character_ownership};
+use crate::error::ValidatedJson;
+use crate::error::WithJsonRejection;
 use crate::{
     db::AppState,
     error::{AppError, ErrorResponse, Result},
@@ -26,6 +28,7 @@ pub struct UpdateDeathSaves {
     patch,
     path = "/characters/{id}/death-saves",
     tag = "characters",
+    summary = "Update death saving throws for a character",
     security(("bearerAuth" = [])),
     params(
         ("id" = Uuid, Path, description = "Character UUID")
@@ -33,15 +36,19 @@ pub struct UpdateDeathSaves {
     request_body = UpdateDeathSaves,
     responses(
         (status = 200, description = "Death saves updated", body = Character),
+        (status = 400, description = "Bad request: invalid input", body = ErrorResponse),
         (status = 401, description = "Unauthorized", body = ErrorResponse),
-        (status = 404, description = "Character not found", body = ErrorResponse)
+        (status = 403, description = "Forbidden: character belongs to another user", body = ErrorResponse),
+        (status = 404, description = "Character not found", body = ErrorResponse),
+        (status = 422, description = "Unprocessable: JSON deserialization failed"),
+        (status = 500, description = "Internal server error", body = ErrorResponse)
     )
 )]
 pub async fn update_death_saves(
     State(state): State<AppState>,
     AuthUser(user_id): AuthUser,
-    Path(id): Path<Uuid>,
-    Json(payload): Json<UpdateDeathSaves>,
+    WithJsonRejection(Path(id)): WithJsonRejection<Path<Uuid>>,
+    ValidatedJson(payload): ValidatedJson<UpdateDeathSaves>,
 ) -> Result<Json<Character>> {
     let updated = sqlx::query!(
         r#"
@@ -64,7 +71,13 @@ pub async fn update_death_saves(
     let character = sqlx::query_as!(
         Character,
         r#"
-        SELECT c.*, cc.class_id
+        SELECT c.id, c.user_id, c.name, c.experience_pts, c.race_id, c.subrace_id,
+               c.background_id,
+               CASE WHEN cc.character_id IS NULL THEN NULL ELSE cc.class_id END AS class_id,
+               c.str, c.dex, c.con, c.int, c.wis, c.cha,
+               c.max_hp, c.current_hp, c.temp_hp, c.inspiration, c.notes,
+               c.death_saves_successes, c.death_saves_failures,
+               c.cp, c.sp, c.ep, c.gp, c.pp, c.created_at, c.updated_at, c.languages
         FROM characters c
         LEFT JOIN character_classes cc ON cc.character_id = c.id AND cc.is_primary = true
         WHERE c.id = $1
@@ -82,20 +95,24 @@ pub async fn update_death_saves(
     get,
     path = "/characters/{id}/spell-slots",
     tag = "characters",
+    summary = "List all expended spell slots for a character",
     security(("bearerAuth" = [])),
     params(
         ("id" = Uuid, Path, description = "Character UUID")
     ),
     responses(
         (status = 200, description = "List expended spell slots", body = Vec<CharacterSpellSlot>),
+        (status = 400, description = "Bad request: malformed UUID", body = ErrorResponse),
         (status = 401, description = "Unauthorized", body = ErrorResponse),
-        (status = 404, description = "Character not found", body = ErrorResponse)
+        (status = 403, description = "Forbidden: character belongs to another user", body = ErrorResponse),
+        (status = 404, description = "Character not found", body = ErrorResponse),
+        (status = 500, description = "Internal server error", body = ErrorResponse)
     )
 )]
 pub async fn get_spell_slots(
     State(state): State<AppState>,
     AuthUser(user_id): AuthUser,
-    Path(character_id): Path<Uuid>,
+    WithJsonRejection(Path(character_id)): WithJsonRejection<Path<Uuid>>,
 ) -> Result<Json<Vec<CharacterSpellSlot>>> {
     verify_character_ownership(&state.db, character_id, user_id).await?;
 
@@ -120,6 +137,7 @@ pub async fn get_spell_slots(
     get,
     path = "/characters/{id}/spell-slots/{level}",
     tag = "characters",
+    summary = "Get expended spell slot count for a specific level",
     security(("bearerAuth" = [])),
     params(
         ("id" = Uuid, Path, description = "Character UUID"),
@@ -127,8 +145,11 @@ pub async fn get_spell_slots(
     ),
     responses(
         (status = 200, description = "Get expended count for specific slot level", body = CharacterSpellSlot),
+        (status = 400, description = "Bad request: malformed path parameter", body = ErrorResponse),
         (status = 401, description = "Unauthorized", body = ErrorResponse),
-        (status = 404, description = "Character not found", body = ErrorResponse)
+        (status = 403, description = "Forbidden: character belongs to another user", body = ErrorResponse),
+        (status = 404, description = "Character not found", body = ErrorResponse),
+        (status = 500, description = "Internal server error", body = ErrorResponse)
     )
 )]
 pub async fn get_spell_slot(
@@ -164,6 +185,7 @@ pub async fn get_spell_slot(
     patch,
     path = "/characters/{id}/spell-slots/{level}",
     tag = "characters",
+    summary = "Update expended spell slot count for a specific level",
     security(("bearerAuth" = [])),
     params(
         ("id" = Uuid, Path, description = "Character UUID"),
@@ -172,15 +194,19 @@ pub async fn get_spell_slot(
     request_body = UpdateSpellSlot,
     responses(
         (status = 200, description = "Updated spell slot expended count", body = CharacterSpellSlot),
+        (status = 400, description = "Bad request: invalid input", body = ErrorResponse),
         (status = 401, description = "Unauthorized", body = ErrorResponse),
-        (status = 404, description = "Character not found", body = ErrorResponse)
+        (status = 403, description = "Forbidden: character belongs to another user", body = ErrorResponse),
+        (status = 404, description = "Character not found", body = ErrorResponse),
+        (status = 422, description = "Unprocessable: JSON deserialization failed"),
+        (status = 500, description = "Internal server error", body = ErrorResponse)
     )
 )]
 pub async fn update_spell_slots(
     State(state): State<AppState>,
     AuthUser(user_id): AuthUser,
     Path((character_id, level)): Path<(Uuid, i32)>,
-    Json(payload): Json<UpdateSpellSlot>,
+    ValidatedJson(payload): ValidatedJson<UpdateSpellSlot>,
 ) -> Result<Json<CharacterSpellSlot>> {
     verify_character_ownership(&state.db, character_id, user_id).await?;
 
@@ -208,6 +234,7 @@ pub async fn update_spell_slots(
     patch,
     path = "/characters/{id}/hit-dice/{size}",
     tag = "characters",
+    summary = "Update hit dice expended count for a specific die size",
     security(("bearerAuth" = [])),
     params(
         ("id" = Uuid, Path, description = "Character UUID"),
@@ -216,15 +243,19 @@ pub async fn update_spell_slots(
     request_body = UpdateHitDice,
     responses(
         (status = 200, description = "Updated hit dice expended count", body = CharacterHitDice),
+        (status = 400, description = "Bad request: invalid input", body = ErrorResponse),
         (status = 401, description = "Unauthorized", body = ErrorResponse),
-        (status = 404, description = "Character not found", body = ErrorResponse)
+        (status = 403, description = "Forbidden: character belongs to another user", body = ErrorResponse),
+        (status = 404, description = "Character not found", body = ErrorResponse),
+        (status = 422, description = "Unprocessable: JSON deserialization failed"),
+        (status = 500, description = "Internal server error", body = ErrorResponse)
     )
 )]
 pub async fn update_hit_dice(
     State(state): State<AppState>,
     AuthUser(user_id): AuthUser,
     Path((character_id, size)): Path<(Uuid, i32)>,
-    Json(payload): Json<UpdateHitDice>,
+    ValidatedJson(payload): ValidatedJson<UpdateHitDice>,
 ) -> Result<Json<CharacterHitDice>> {
     verify_character_ownership(&state.db, character_id, user_id).await?;
 
@@ -266,6 +297,7 @@ pub struct CharacterResourcePoolRow {
     patch,
     path = "/characters/{id}/resources/{resource_name}",
     tag = "characters",
+    summary = "Update usage of a named character resource pool",
     security(("bearerAuth" = [])),
     params(
         ("id" = Uuid, Path, description = "Character UUID"),
@@ -274,15 +306,19 @@ pub struct CharacterResourcePoolRow {
     request_body = UpdateResourceUses,
     responses(
         (status = 200, description = "Updated resource pool uses remaining", body = CharacterResourcePoolRow),
+        (status = 400, description = "Bad request: invalid input", body = ErrorResponse),
         (status = 401, description = "Unauthorized", body = ErrorResponse),
-        (status = 404, description = "Character not found", body = ErrorResponse)
+        (status = 403, description = "Forbidden: character belongs to another user", body = ErrorResponse),
+        (status = 404, description = "Character or resource pool not found", body = ErrorResponse),
+        (status = 422, description = "Unprocessable: JSON deserialization failed"),
+        (status = 500, description = "Internal server error", body = ErrorResponse)
     )
 )]
 pub async fn update_resource_uses(
     State(state): State<AppState>,
     AuthUser(user_id): AuthUser,
     Path((character_id, resource_name)): Path<(Uuid, String)>,
-    Json(payload): Json<UpdateResourceUses>,
+    ValidatedJson(payload): ValidatedJson<UpdateResourceUses>,
 ) -> Result<Json<CharacterResourcePoolRow>> {
     verify_character_ownership(&state.db, character_id, user_id).await?;
 

@@ -1,4 +1,6 @@
 use super::{AuthUser, verify_character_ownership};
+use crate::error::ValidatedJson;
+use crate::error::WithJsonRejection;
 use crate::{
     db::AppState,
     error::{AppError, ErrorResponse, Result},
@@ -44,20 +46,24 @@ pub struct CharacterInventoryRow {
     get,
     path = "/characters/{id}/inventory",
     tag = "characters",
+    summary = "List inventory items of a character",
     security(("bearerAuth" = [])),
     params(
         ("id" = Uuid, Path, description = "Character UUID")
     ),
     responses(
         (status = 200, description = "List character inventory items", body = Vec<CharacterInventoryRow>),
+        (status = 400, description = "Bad request: malformed UUID", body = ErrorResponse),
         (status = 401, description = "Unauthorized", body = ErrorResponse),
-        (status = 404, description = "Character not found", body = ErrorResponse)
+        (status = 403, description = "Forbidden: character belongs to another user", body = ErrorResponse),
+        (status = 404, description = "Character not found", body = ErrorResponse),
+        (status = 500, description = "Internal server error", body = ErrorResponse)
     )
 )]
 pub async fn list_character_inventory(
     State(state): State<AppState>,
     AuthUser(user_id): AuthUser,
-    Path(character_id): Path<Uuid>,
+    WithJsonRejection(Path(character_id)): WithJsonRejection<Path<Uuid>>,
 ) -> Result<Json<Vec<CharacterInventoryRow>>> {
     verify_character_ownership(&state.db, character_id, user_id).await?;
 
@@ -77,6 +83,7 @@ pub async fn list_character_inventory(
     post,
     path = "/characters/{id}/inventory",
     tag = "characters",
+    summary = "Add an item to a character inventory",
     security(("bearerAuth" = [])),
     params(
         ("id" = Uuid, Path, description = "Character UUID")
@@ -84,15 +91,19 @@ pub async fn list_character_inventory(
     request_body = AddInventoryItem,
     responses(
         (status = 200, description = "Item added to character inventory", body = CharacterInventoryRow),
+        (status = 400, description = "Bad request: invalid input", body = ErrorResponse),
         (status = 401, description = "Unauthorized", body = ErrorResponse),
-        (status = 404, description = "Character or item not found", body = ErrorResponse)
+        (status = 403, description = "Forbidden: character belongs to another user", body = ErrorResponse),
+        (status = 404, description = "Character or item not found", body = ErrorResponse),
+        (status = 422, description = "Unprocessable: JSON deserialization failed"),
+        (status = 500, description = "Internal server error", body = ErrorResponse)
     )
 )]
 pub async fn add_inventory_item(
     State(state): State<AppState>,
     AuthUser(user_id): AuthUser,
-    Path(character_id): Path<Uuid>,
-    Json(payload): Json<AddInventoryItem>,
+    WithJsonRejection(Path(character_id)): WithJsonRejection<Path<Uuid>>,
+    ValidatedJson(payload): ValidatedJson<AddInventoryItem>,
 ) -> Result<Json<CharacterInventoryRow>> {
     verify_character_ownership(&state.db, character_id, user_id).await?;
 
@@ -121,6 +132,7 @@ pub async fn add_inventory_item(
     put,
     path = "/characters/{id}/inventory/{inventory_id}",
     tag = "characters",
+    summary = "Update a character inventory item (quantity or equipped)",
     security(("bearerAuth" = [])),
     params(
         ("id" = Uuid, Path, description = "Character UUID"),
@@ -129,15 +141,19 @@ pub async fn add_inventory_item(
     request_body = UpdateInventoryItem,
     responses(
         (status = 200, description = "Inventory item updated", body = CharacterInventoryRow),
+        (status = 400, description = "Bad request: invalid input", body = ErrorResponse),
         (status = 401, description = "Unauthorized", body = ErrorResponse),
-        (status = 404, description = "Character or inventory item not found", body = ErrorResponse)
+        (status = 403, description = "Forbidden: character belongs to another user", body = ErrorResponse),
+        (status = 404, description = "Character or inventory item not found", body = ErrorResponse),
+        (status = 422, description = "Unprocessable: JSON deserialization failed"),
+        (status = 500, description = "Internal server error", body = ErrorResponse)
     )
 )]
 pub async fn update_inventory_item(
     State(state): State<AppState>,
     AuthUser(user_id): AuthUser,
     Path((character_id, inventory_id)): Path<(Uuid, i32)>,
-    Json(payload): Json<UpdateInventoryItem>,
+    ValidatedJson(payload): ValidatedJson<UpdateInventoryItem>,
 ) -> Result<Json<CharacterInventoryRow>> {
     verify_character_ownership(&state.db, character_id, user_id).await?;
 
@@ -171,6 +187,7 @@ pub async fn update_inventory_item(
     delete,
     path = "/characters/{id}/inventory/{inventory_id}",
     tag = "characters",
+    summary = "Remove an item from a character inventory",
     security(("bearerAuth" = [])),
     params(
         ("id" = Uuid, Path, description = "Character UUID"),
@@ -179,7 +196,9 @@ pub async fn update_inventory_item(
     responses(
         (status = 204, description = "Item removed from inventory"),
         (status = 401, description = "Unauthorized", body = ErrorResponse),
-        (status = 404, description = "Character or inventory item not found", body = ErrorResponse)
+        (status = 403, description = "Forbidden: character belongs to another user", body = ErrorResponse),
+        (status = 404, description = "Character or inventory item not found", body = ErrorResponse),
+        (status = 500, description = "Internal server error", body = ErrorResponse)
     )
 )]
 pub async fn remove_inventory_item(

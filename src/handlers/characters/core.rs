@@ -1,4 +1,6 @@
 use super::AuthUser;
+use crate::error::ValidatedJson;
+use crate::error::WithJsonRejection;
 use crate::{
     db::AppState,
     error::{AppError, ErrorResponse, Result},
@@ -17,10 +19,12 @@ use uuid::Uuid;
     get,
     path = "/characters",
     tag = "characters",
+    summary = "List all characters owned by the authenticated user",
     security(("bearerAuth" = [])),
     responses(
         (status = 200, description = "List current user characters", body = Vec<Character>),
-        (status = 401, description = "Unauthorized", body = ErrorResponse)
+        (status = 401, description = "Unauthorized", body = ErrorResponse),
+        (status = 500, description = "Internal server error", body = ErrorResponse)
     )
 )]
 pub async fn list_characters(
@@ -30,7 +34,13 @@ pub async fn list_characters(
     let characters = sqlx::query_as!(
         Character,
         r#"
-        SELECT c.*, cc.class_id
+        SELECT c.id, c.user_id, c.name, c.experience_pts, c.race_id, c.subrace_id,
+               c.background_id,
+               CASE WHEN cc.character_id IS NULL THEN NULL ELSE cc.class_id END AS class_id,
+               c.str, c.dex, c.con, c.int, c.wis, c.cha,
+               c.max_hp, c.current_hp, c.temp_hp, c.inspiration, c.notes,
+               c.death_saves_successes, c.death_saves_failures,
+               c.cp, c.sp, c.ep, c.gp, c.pp, c.created_at, c.updated_at, c.languages
         FROM characters c
         LEFT JOIN character_classes cc ON cc.character_id = c.id AND cc.is_primary = true
         WHERE c.user_id = $1
@@ -49,25 +59,34 @@ pub async fn list_characters(
     get,
     path = "/characters/{id}",
     tag = "characters",
+    summary = "Get a single character by ID",
     security(("bearerAuth" = [])),
     params(
         ("id" = Uuid, Path, description = "Character UUID")
     ),
     responses(
         (status = 200, description = "Character details", body = Character),
+        (status = 400, description = "Bad request: malformed UUID", body = ErrorResponse),
         (status = 401, description = "Unauthorized", body = ErrorResponse),
-        (status = 404, description = "Character not found", body = ErrorResponse)
+        (status = 404, description = "Character not found", body = ErrorResponse),
+        (status = 500, description = "Internal server error", body = ErrorResponse)
     )
 )]
 pub async fn get_character(
     State(state): State<AppState>,
     AuthUser(user_id): AuthUser,
-    Path(id): Path<Uuid>,
+    WithJsonRejection(Path(id)): WithJsonRejection<Path<Uuid>>,
 ) -> Result<Json<Character>> {
     let character = sqlx::query_as!(
         Character,
         r#"
-        SELECT c.*, cc.class_id
+        SELECT c.id, c.user_id, c.name, c.experience_pts, c.race_id, c.subrace_id,
+               c.background_id,
+               CASE WHEN cc.character_id IS NULL THEN NULL ELSE cc.class_id END AS class_id,
+               c.str, c.dex, c.con, c.int, c.wis, c.cha,
+               c.max_hp, c.current_hp, c.temp_hp, c.inspiration, c.notes,
+               c.death_saves_successes, c.death_saves_failures,
+               c.cp, c.sp, c.ep, c.gp, c.pp, c.created_at, c.updated_at, c.languages
         FROM characters c
         LEFT JOIN character_classes cc ON cc.character_id = c.id AND cc.is_primary = true
         WHERE c.id = $1 AND c.user_id = $2
@@ -87,23 +106,51 @@ pub async fn get_character(
     post,
     path = "/characters",
     tag = "characters",
+    summary = "Create a new character",
     security(("bearerAuth" = [])),
     request_body = CreateCharacter,
     responses(
         (status = 200, description = "Character created successfully", body = Character),
         (status = 400, description = "Invalid creation data", body = ErrorResponse),
-        (status = 401, description = "Unauthorized", body = ErrorResponse)
+        (status = 401, description = "Unauthorized", body = ErrorResponse),
+        (status = 422, description = "Unprocessable: JSON deserialization failed"),
+        (status = 500, description = "Internal server error", body = ErrorResponse)
     )
 )]
 pub async fn create_character(
     State(state): State<AppState>,
     AuthUser(user_id): AuthUser,
-    Json(payload): Json<CreateCharacter>,
+    ValidatedJson(payload): ValidatedJson<CreateCharacter>,
 ) -> Result<Json<Character>> {
     let span = tracing::info_span!("wizard_create_character", %user_id);
     let _guard = span.enter();
 
     tracing::info!(name = %payload.name, class_id = payload.class_id, "Starting character creation wizard");
+
+    // The documented "Invalid creation data" 400 has to be enforced here: without
+    // it a blank name or an out-of-range ability score creates an unusable
+    // character. Ability scores are validated against the 5e ruleset range.
+    let name = payload.name.trim();
+    if name.is_empty() || name.chars().count() > 100 {
+        return Err(AppError::BadRequest("name must be 1-100 characters".into()));
+    }
+    for (label, score) in [
+        ("str", payload.str),
+        ("dex", payload.dex),
+        ("con", payload.con),
+        ("int", payload.int),
+        ("wis", payload.wis),
+        ("cha", payload.cha),
+    ] {
+        if !(1..=30).contains(&score) {
+            return Err(AppError::BadRequest(format!(
+                "{label} must be between 1 and 30"
+            )));
+        }
+    }
+    if payload.max_hp < 1 {
+        return Err(AppError::BadRequest("max_hp must be at least 1".into()));
+    }
 
     let mut tx = state.db.begin().await?;
 
@@ -253,7 +300,13 @@ pub async fn create_character(
     let character = sqlx::query_as!(
         Character,
         r#"
-        SELECT c.*, cc.class_id
+        SELECT c.id, c.user_id, c.name, c.experience_pts, c.race_id, c.subrace_id,
+               c.background_id,
+               CASE WHEN cc.character_id IS NULL THEN NULL ELSE cc.class_id END AS class_id,
+               c.str, c.dex, c.con, c.int, c.wis, c.cha,
+               c.max_hp, c.current_hp, c.temp_hp, c.inspiration, c.notes,
+               c.death_saves_successes, c.death_saves_failures,
+               c.cp, c.sp, c.ep, c.gp, c.pp, c.created_at, c.updated_at, c.languages
         FROM characters c
         LEFT JOIN character_classes cc ON cc.character_id = c.id AND cc.is_primary = true
         WHERE c.id = $1
@@ -316,6 +369,7 @@ fn xp_to_level(xp: i32) -> i32 {
     put,
     path = "/characters/{id}",
     tag = "characters",
+    summary = "Update character core attributes",
     security(("bearerAuth" = [])),
     params(
         ("id" = Uuid, Path, description = "Character UUID")
@@ -325,14 +379,16 @@ fn xp_to_level(xp: i32) -> i32 {
         (status = 200, description = "Character updated", body = Character),
         (status = 400, description = "Bad request", body = ErrorResponse),
         (status = 401, description = "Unauthorized", body = ErrorResponse),
-        (status = 404, description = "Character not found or access denied", body = ErrorResponse)
+        (status = 404, description = "Character not found or access denied", body = ErrorResponse),
+        (status = 422, description = "Unprocessable: JSON deserialization failed"),
+        (status = 500, description = "Internal server error", body = ErrorResponse)
     )
 )]
 pub async fn update_character(
     State(state): State<AppState>,
     AuthUser(user_id): AuthUser,
-    Path(id): Path<Uuid>,
-    Json(payload): Json<UpdateCharacter>,
+    WithJsonRejection(Path(id)): WithJsonRejection<Path<Uuid>>,
+    ValidatedJson(payload): ValidatedJson<UpdateCharacter>,
 ) -> Result<Json<Character>> {
     let span = tracing::info_span!("wizard_update_character", %id, %user_id);
     let _guard = span.enter();
@@ -474,7 +530,13 @@ pub async fn update_character(
     let character = sqlx::query_as!(
         Character,
         r#"
-        SELECT c.*, cc.class_id
+        SELECT c.id, c.user_id, c.name, c.experience_pts, c.race_id, c.subrace_id,
+               c.background_id,
+               CASE WHEN cc.character_id IS NULL THEN NULL ELSE cc.class_id END AS class_id,
+               c.str, c.dex, c.con, c.int, c.wis, c.cha,
+               c.max_hp, c.current_hp, c.temp_hp, c.inspiration, c.notes,
+               c.death_saves_successes, c.death_saves_failures,
+               c.cp, c.sp, c.ep, c.gp, c.pp, c.created_at, c.updated_at, c.languages
         FROM characters c
         LEFT JOIN character_classes cc ON cc.character_id = c.id AND cc.is_primary = true
         WHERE c.id = $1
@@ -492,6 +554,7 @@ pub async fn update_character(
     delete,
     path = "/characters/{id}",
     tag = "characters",
+    summary = "Delete a character",
     security(("bearerAuth" = [])),
     params(
         ("id" = Uuid, Path, description = "Character UUID")
@@ -499,13 +562,14 @@ pub async fn update_character(
     responses(
         (status = 204, description = "Character deleted"),
         (status = 401, description = "Unauthorized", body = ErrorResponse),
-        (status = 404, description = "Character not found or access denied", body = ErrorResponse)
+        (status = 404, description = "Character not found or access denied", body = ErrorResponse),
+        (status = 500, description = "Internal server error", body = ErrorResponse)
     )
 )]
 pub async fn delete_character(
     State(state): State<AppState>,
     AuthUser(user_id): AuthUser,
-    Path(id): Path<Uuid>,
+    WithJsonRejection(Path(id)): WithJsonRejection<Path<Uuid>>,
 ) -> Result<StatusCode> {
     let result = sqlx::query!(
         "DELETE FROM characters WHERE id = $1 AND user_id = $2",

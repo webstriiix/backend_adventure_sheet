@@ -1,7 +1,8 @@
-use adventure_sheets::docs::ApiDoc;
-use std::collections::HashSet;
+use adventure_sheets::config::Config;
+use adventure_sheets::db::AppState;
+use adventure_sheets::routes::app_openapi;
+use std::collections::BTreeSet;
 use std::fs;
-use utoipa::OpenApi;
 
 #[test]
 fn test_api_documentation_matches_routes() {
@@ -37,9 +38,9 @@ fn test_api_documentation_matches_routes() {
     }
 }
 
-#[test]
-fn test_openapi_spec_structure_and_validity() {
-    let openapi = ApiDoc::openapi();
+#[tokio::test]
+async fn test_openapi_spec_structure_and_validity() {
+    let openapi = spec();
 
     // Pastikan serialize ke JSON dan parse kembali berhasil
     let json_str = serde_json::to_string(&openapi).expect("OpenAPI spec should serialize to JSON");
@@ -64,100 +65,137 @@ fn test_openapi_spec_structure_and_validity() {
     );
 }
 
-#[test]
-fn test_openapi_paths_cover_all_axum_routes() {
-    let openapi = ApiDoc::openapi();
+/// Operations registered by the live router, derived from the same
+/// `OpenApiRouter` that serves traffic. No handwritten list: routes and the
+/// OpenAPI spec are produced by one call to `routes::app_openapi`, so drift is
+/// impossible by construction and this test only guards regressions in that wiring.
+fn spec_operations() -> BTreeSet<(String, String)> {
+    let openapi = spec();
+    let mut operations = BTreeSet::new();
 
-    // Daftar semua rute yang didefinisikan di routes::all_routes()
-    // Catatan: route statis /check_health dan /images adalah probe/asset static
-    let expected_axum_routes = vec![
-        ("post", "/signup"),
-        ("post", "/login"),
-        ("get", "/classes"),
-        ("get", "/classes/{name}/{source}"),
-        ("get", "/classes/{name}/{source}/resources/{level}"),
-        ("get", "/spells"),
-        ("get", "/items"),
-        ("get", "/feats"),
-        ("get", "/monsters"),
-        ("get", "/races"),
-        ("get", "/races/{name}/{source}/options"),
-        ("get", "/subraces"),
-        ("get", "/backgrounds"),
-        ("get", "/optional-features"),
-        ("get", "/characters"),
-        ("post", "/characters"),
-        ("get", "/characters/{id}"),
-        ("put", "/characters/{id}"),
-        ("delete", "/characters/{id}"),
-        ("get", "/characters/{id}/classes"),
-        ("post", "/characters/{id}/classes"),
-        ("patch", "/characters/{id}/classes/{class_id}"),
-        ("get", "/characters/{id}/feats"),
-        ("post", "/characters/{id}/feats"),
-        ("delete", "/characters/{id}/feats/{feat_id}"),
-        ("get", "/characters/{id}/spells"),
-        ("post", "/characters/{id}/spells"),
-        ("put", "/characters/{id}/spells/{spell_id}"),
-        ("delete", "/characters/{id}/spells/{spell_id}"),
-        ("get", "/characters/{id}/inventory"),
-        ("post", "/characters/{id}/inventory"),
-        ("put", "/characters/{id}/inventory/{inventory_id}"),
-        ("delete", "/characters/{id}/inventory/{inventory_id}"),
-        ("patch", "/characters/{id}/death-saves"),
-        ("get", "/characters/{id}/spell-slots"),
-        ("get", "/characters/{id}/spell-slots/{level}"),
-        ("patch", "/characters/{id}/spell-slots/{level}"),
-        ("patch", "/characters/{id}/hit-dice/{size}"),
-        ("patch", "/characters/{id}/features/{feat_id}"),
-        ("patch", "/characters/{id}/resources/{resource_name}"),
-        ("post", "/characters/{id}/short-rest"),
-        ("post", "/characters/{id}/long-rest"),
-        ("get", "/characters/{id}/asi-history"),
-        ("get", "/characters/{id}/progression"),
-        ("get", "/characters/{id}/available-feats"),
-        ("post", "/characters/{id}/asi-choice"),
-        ("get", "/characters/{id}/actions"),
-        ("get", "/characters/{id}/proficiencies"),
-        ("post", "/characters/{id}/proficiencies"),
-        ("get", "/characters/{id}/proficiencies/skills"),
-        ("post", "/characters/{id}/proficiencies/batch"),
-        ("patch", "/characters/{id}/proficiencies/{prof_id}"),
-        ("delete", "/characters/{id}/proficiencies/{prof_id}"),
-        ("post", "/characters/{id}/race-options"),
-        ("get", "/races/{race_id}/lineages"),
-        ("post", "/characters/{id}/race-lineage"),
-        ("get", "/characters/{id}/race-lineage"),
-        ("post", "/import"),
-        ("post", "/import/spell-classes"),
-    ];
-
-    let mut openapi_endpoints = HashSet::new();
-
-    for (path, path_item) in openapi.paths.paths {
-        if path_item.get.is_some() {
-            openapi_endpoints.insert(("get".to_string(), path.clone()));
-        }
-        if path_item.post.is_some() {
-            openapi_endpoints.insert(("post".to_string(), path.clone()));
-        }
-        if path_item.put.is_some() {
-            openapi_endpoints.insert(("put".to_string(), path.clone()));
-        }
-        if path_item.delete.is_some() {
-            openapi_endpoints.insert(("delete".to_string(), path.clone()));
-        }
-        if path_item.patch.is_some() {
-            openapi_endpoints.insert(("patch".to_string(), path.clone()));
+    for (path, item) in openapi.paths.paths.iter() {
+        for (method, present) in [
+            ("get", item.get.is_some()),
+            ("post", item.post.is_some()),
+            ("put", item.put.is_some()),
+            ("delete", item.delete.is_some()),
+            ("patch", item.patch.is_some()),
+        ] {
+            if present {
+                operations.insert((method.to_string(), path.clone()));
+            }
         }
     }
 
-    for (expected_method, expected_path) in expected_axum_routes {
+    operations
+}
+
+fn dummy_state() -> AppState {
+    // Lazy pool: never connects, only used to build routes and the spec.
+    let pool = sqlx::postgres::PgPoolOptions::new()
+        .connect_lazy("postgres://user:password@localhost:5432/never_connected")
+        .expect("lazy pool should build without an available database");
+    let config = Config {
+        database_url: "postgres://user:password@localhost:5432/never_connected".to_string(),
+        jwt_secret: "test-secret".to_string(),
+        port: 8080,
+        enable_swagger: true,
+        admin_token: Some("test-admin-token".to_string()),
+    };
+    AppState { db: pool, config }
+}
+
+fn spec() -> utoipa::openapi::OpenApi {
+    app_openapi(&dummy_state())
+}
+
+/// The documented surface must stay at the audited size. Changing this number is
+/// a deliberate API change: add the handler with `routes!()` and bump the count.
+#[tokio::test]
+async fn test_openapi_operation_count_matches_audit() {
+    let operations = spec_operations();
+    assert_eq!(
+        operations.len(),
+        59,
+        "expected 59 documented operations, got {}. Operations: {:#?}",
+        operations.len(),
+        operations
+    );
+}
+
+/// Every documented operation must be reachable and every mutation must declare
+/// authentication. This replaces the previous handwritten `expected_axum_routes`
+/// list: the list is now derived from the router-built spec above.
+#[tokio::test]
+async fn test_openapi_operations_are_complete() {
+    let openapi = spec();
+
+    let mut undocumented = Vec::new();
+    let mut unauthenticated_mutations = Vec::new();
+
+    for (path, item) in openapi.paths.paths.iter() {
+        let all_ops = [
+            ("get", item.get.as_ref()),
+            ("post", item.post.as_ref()),
+            ("put", item.put.as_ref()),
+            ("delete", item.delete.as_ref()),
+            ("patch", item.patch.as_ref()),
+        ];
+
+        for (method, op) in all_ops {
+            let Some(op) = op else { continue };
+
+            if op.summary.is_none() {
+                undocumented.push(format!("{} {} (missing summary)", method, path));
+            }
+
+            // /signup and /login are the only public mutations (they mint tokens).
+            let is_public = path == "/signup" || path == "/login";
+            if method != "get" && !is_public && op.security.is_none() {
+                unauthenticated_mutations.push(format!("{} {}", method, path));
+            }
+        }
+    }
+
+    assert!(
+        undocumented.is_empty(),
+        "operations missing documentation: {:#?}",
+        undocumented
+    );
+    assert!(
+        unauthenticated_mutations.is_empty(),
+        "mutations without a security requirement: {:#?}",
+        unauthenticated_mutations
+    );
+}
+
+/// Admin imports must use the admin token scheme, not the user bearer scheme.
+#[tokio::test]
+async fn test_admin_imports_use_admin_api_key_scheme() {
+    let openapi = spec();
+
+    for path in ["/import", "/import/spell-classes"] {
+        let item = openapi
+            .paths
+            .paths
+            .get(path)
+            .unwrap_or_else(|| panic!("{} should be documented", path));
+        let op = item
+            .post
+            .as_ref()
+            .unwrap_or_else(|| panic!("POST {} should be documented", path));
+        let security = op
+            .security
+            .as_ref()
+            .unwrap_or_else(|| panic!("POST {} should declare security", path));
+        let security_json = serde_json::to_value(security).expect("security should serialize");
         assert!(
-            openapi_endpoints.contains(&(expected_method.to_string(), expected_path.to_string())),
-            "Route `{} {}` is in Axum router but missing in OpenAPI spec!",
-            expected_method.to_uppercase(),
-            expected_path
+            security_json
+                .as_array()
+                .is_some_and(|reqs| reqs.iter().any(|r| r.get("adminApiKey").is_some())),
+            "POST {} must require adminApiKey, got {}",
+            path,
+            security_json
         );
     }
 }

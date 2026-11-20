@@ -21,9 +21,11 @@ pub struct ListQuery {
     get,
     path = "/classes",
     tag = "classes",
+    summary = "List all classes",
     params(ListQuery),
     responses(
-        (status = 200, description = "List classes", body = Vec<Class>)
+        (status = 200, description = "List of all classes", body = Vec<Class>),
+        (status = 500, description = "Internal server error", body = ErrorResponse)
     )
 )]
 pub async fn list_classes(
@@ -73,13 +75,15 @@ pub async fn list_classes(
     get,
     path = "/classes/{name}/{source}",
     tag = "classes",
+    summary = "Get full class details including features and subclasses",
     params(
         ("name" = String, Path, description = "Class name"),
         ("source" = String, Path, description = "Source slug")
     ),
     responses(
         (status = 200, description = "Full class details including features and subclasses", body = ClassDetail),
-        (status = 404, description = "Class not found", body = ErrorResponse)
+        (status = 404, description = "Class not found", body = ErrorResponse),
+        (status = 500, description = "Internal server error", body = ErrorResponse)
     )
 )]
 pub async fn get_class_detail(
@@ -223,6 +227,7 @@ pub struct ClassResources {
     get,
     path = "/classes/{name}/{source}/resources/{level}",
     tag = "classes",
+    summary = "Get class resource table for a specific level",
     params(
         ("name" = String, Path, description = "Class name"),
         ("source" = String, Path, description = "Source slug"),
@@ -230,7 +235,8 @@ pub struct ClassResources {
     ),
     responses(
         (status = 200, description = "Class resource details for level", body = ClassResources),
-        (status = 404, description = "Class not found", body = ErrorResponse)
+        (status = 404, description = "Class not found", body = ErrorResponse),
+        (status = 500, description = "Internal server error", body = ErrorResponse)
     )
 )]
 pub async fn get_class_resources(

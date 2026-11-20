@@ -1,4 +1,5 @@
 use super::{AuthUser, verify_character_ownership};
+use crate::error::WithJsonRejection;
 use crate::{
     db::AppState,
     error::{ErrorResponse, Result},
@@ -18,20 +19,24 @@ use uuid::Uuid;
     get,
     path = "/characters/{id}/progression",
     tag = "characters",
+    summary = "Get the level progression roadmap and pending decision points",
     security(("bearerAuth" = [])),
     params(
         ("id" = Uuid, Path, description = "Character UUID")
     ),
     responses(
         (status = 200, description = "Progression roadmap and decision points", body = ProgressionManifest),
+        (status = 400, description = "Bad request: malformed UUID", body = ErrorResponse),
         (status = 401, description = "Unauthorized", body = ErrorResponse),
-        (status = 404, description = "Character not found", body = ErrorResponse)
+        (status = 403, description = "Forbidden: character belongs to another user", body = ErrorResponse),
+        (status = 404, description = "Character not found", body = ErrorResponse),
+        (status = 500, description = "Internal server error", body = ErrorResponse)
     )
 )]
 pub async fn get_progression(
     State(state): State<AppState>,
     AuthUser(user_id): AuthUser,
-    Path(character_id): Path<Uuid>,
+    WithJsonRejection(Path(character_id)): WithJsonRejection<Path<Uuid>>,
 ) -> Result<Json<ProgressionManifest>> {
     verify_character_ownership(&state.db, character_id, user_id).await?;
 
