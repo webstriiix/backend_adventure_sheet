@@ -402,3 +402,66 @@ async fn test_character_endpoints_with_invalid_token_header_return_401(pool: PgP
         }
     }
 }
+
+#[sqlx::test(migrations = "./migrations")]
+async fn test_expired_token_returns_401(pool: PgPool) {
+    let app = TestApp::new(pool);
+    let (user_id, _) =
+        common::create_test_user(&app.pool, "exp_user", common::TEST_JWT_SECRET).await;
+
+    // Create an expired token (exp in the past: 1 hour ago)
+    let expired_claims = adventure_sheets::services::auth::Claims {
+        sub: user_id.to_string(),
+        exp: (chrono::Utc::now() - chrono::Duration::hours(1)).timestamp() as usize,
+    };
+    let expired_token = jsonwebtoken::encode(
+        &jsonwebtoken::Header::default(),
+        &expired_claims,
+        &jsonwebtoken::EncodingKey::from_secret(common::TEST_JWT_SECRET.as_bytes()),
+    )
+    .unwrap();
+
+    let req = Request::builder()
+        .method(Method::GET)
+        .uri("/characters")
+        .header("authorization", format!("Bearer {}", expired_token))
+        .body(Body::empty())
+        .unwrap();
+
+    let resp = app.router.clone().oneshot(req).await.unwrap();
+
+    assert_eq!(
+        resp.status(),
+        StatusCode::UNAUTHORIZED,
+        "Expired token must be rejected with 401 Unauthorized, got: {}",
+        resp.status()
+    );
+}
+
+#[sqlx::test(migrations = "./migrations")]
+async fn test_wrong_secret_token_returns_401(pool: PgPool) {
+    let app = TestApp::new(pool);
+    let (user_id, _) =
+        common::create_test_user(&app.pool, "wrong_secret_user", common::TEST_JWT_SECRET).await;
+
+    // Create a token signed with a different secret
+    let wrong_secret_token =
+        adventure_sheets::services::auth::create_token(user_id, "completely-wrong-secret-key")
+            .unwrap();
+
+    let req = Request::builder()
+        .method(Method::GET)
+        .uri("/characters")
+        .header("authorization", format!("Bearer {}", wrong_secret_token))
+        .body(Body::empty())
+        .unwrap();
+
+    let resp = app.router.clone().oneshot(req).await.unwrap();
+
+    assert_eq!(
+        resp.status(),
+        StatusCode::UNAUTHORIZED,
+        "Token with wrong secret must be rejected with 401 Unauthorized, got: {}",
+        resp.status()
+    );
+}
