@@ -1,4 +1,6 @@
 use super::{AuthUser, verify_character_ownership};
+use crate::error::ValidatedJson;
+use crate::error::WithJsonRejection;
 use crate::{
     db::AppState,
     error::{AppError, ErrorResponse, Result},
@@ -37,20 +39,24 @@ pub struct CharacterFeatRow {
     get,
     path = "/characters/{id}/feats",
     tag = "characters",
+    summary = "List feats of a character",
     security(("bearerAuth" = [])),
     params(
         ("id" = Uuid, Path, description = "Character UUID")
     ),
     responses(
         (status = 200, description = "List character feats", body = Vec<CharacterFeatRow>),
+        (status = 400, description = "Bad request: malformed UUID", body = ErrorResponse),
         (status = 401, description = "Unauthorized", body = ErrorResponse),
-        (status = 404, description = "Character not found", body = ErrorResponse)
+        (status = 403, description = "Forbidden: character belongs to another user", body = ErrorResponse),
+        (status = 404, description = "Character not found", body = ErrorResponse),
+        (status = 500, description = "Internal server error", body = ErrorResponse)
     )
 )]
 pub async fn list_character_feats(
     State(state): State<AppState>,
     AuthUser(user_id): AuthUser,
-    Path(character_id): Path<Uuid>,
+    WithJsonRejection(Path(character_id)): WithJsonRejection<Path<Uuid>>,
 ) -> Result<Json<Vec<CharacterFeatRow>>> {
     verify_character_ownership(&state.db, character_id, user_id).await?;
 
@@ -70,6 +76,7 @@ pub async fn list_character_feats(
     post,
     path = "/characters/{id}/feats",
     tag = "characters",
+    summary = "Add a feat to a character",
     security(("bearerAuth" = [])),
     params(
         ("id" = Uuid, Path, description = "Character UUID")
@@ -77,15 +84,20 @@ pub async fn list_character_feats(
     request_body = AddCharacterFeat,
     responses(
         (status = 200, description = "Feat added to character", body = CharacterFeatRow),
+        (status = 400, description = "Bad request: invalid input", body = ErrorResponse),
         (status = 401, description = "Unauthorized", body = ErrorResponse),
-        (status = 404, description = "Character or feat not found", body = ErrorResponse)
+        (status = 403, description = "Forbidden: character belongs to another user", body = ErrorResponse),
+        (status = 404, description = "Character or feat not found", body = ErrorResponse),
+        (status = 409, description = "Conflict: feat already taken", body = ErrorResponse),
+        (status = 422, description = "Unprocessable: JSON deserialization failed"),
+        (status = 500, description = "Internal server error", body = ErrorResponse)
     )
 )]
 pub async fn add_character_feat(
     State(state): State<AppState>,
     AuthUser(user_id): AuthUser,
-    Path(character_id): Path<Uuid>,
-    Json(payload): Json<AddCharacterFeat>,
+    WithJsonRejection(Path(character_id)): WithJsonRejection<Path<Uuid>>,
+    ValidatedJson(payload): ValidatedJson<AddCharacterFeat>,
 ) -> Result<Json<CharacterFeatRow>> {
     verify_character_ownership(&state.db, character_id, user_id).await?;
 
@@ -133,6 +145,7 @@ pub async fn add_character_feat(
     delete,
     path = "/characters/{id}/feats/{feat_id}",
     tag = "characters",
+    summary = "Remove a feat from a character",
     security(("bearerAuth" = [])),
     params(
         ("id" = Uuid, Path, description = "Character UUID"),
@@ -141,7 +154,9 @@ pub async fn add_character_feat(
     responses(
         (status = 204, description = "Character feat removed"),
         (status = 401, description = "Unauthorized", body = ErrorResponse),
-        (status = 404, description = "Character or feat not found", body = ErrorResponse)
+        (status = 403, description = "Forbidden: character belongs to another user", body = ErrorResponse),
+        (status = 404, description = "Character or feat not found", body = ErrorResponse),
+        (status = 500, description = "Internal server error", body = ErrorResponse)
     )
 )]
 pub async fn remove_character_feat(
@@ -176,6 +191,7 @@ pub struct UpdateFeatureUses {
     patch,
     path = "/characters/{id}/features/{feat_id}",
     tag = "characters",
+    summary = "Update remaining uses of a character feature",
     security(("bearerAuth" = [])),
     params(
         ("id" = Uuid, Path, description = "Character UUID"),
@@ -184,15 +200,19 @@ pub struct UpdateFeatureUses {
     request_body = UpdateFeatureUses,
     responses(
         (status = 200, description = "Feature uses updated", body = CharacterFeatRow),
+        (status = 400, description = "Bad request: invalid input", body = ErrorResponse),
         (status = 401, description = "Unauthorized", body = ErrorResponse),
-        (status = 404, description = "Character or feat not found", body = ErrorResponse)
+        (status = 403, description = "Forbidden: character belongs to another user", body = ErrorResponse),
+        (status = 404, description = "Character or feat not found", body = ErrorResponse),
+        (status = 422, description = "Unprocessable: JSON deserialization failed"),
+        (status = 500, description = "Internal server error", body = ErrorResponse)
     )
 )]
 pub async fn update_feature_uses(
     State(state): State<AppState>,
     AuthUser(user_id): AuthUser,
     Path((character_id, feat_id)): Path<(Uuid, i32)>,
-    Json(payload): Json<UpdateFeatureUses>,
+    ValidatedJson(payload): ValidatedJson<UpdateFeatureUses>,
 ) -> Result<Json<CharacterFeatRow>> {
     verify_character_ownership(&state.db, character_id, user_id).await?;
 

@@ -1,4 +1,6 @@
 use super::{AuthUser, verify_character_ownership};
+use crate::error::ValidatedJson;
+use crate::error::WithJsonRejection;
 use crate::{
     db::AppState,
     error::{ErrorResponse, Result},
@@ -15,6 +17,7 @@ use uuid::Uuid;
     post,
     path = "/characters/{id}/short-rest",
     tag = "characters",
+    summary = "Apply a short rest to a character",
     security(("bearerAuth" = [])),
     params(
         ("id" = Uuid, Path, description = "Character UUID")
@@ -22,15 +25,19 @@ use uuid::Uuid;
     request_body = ShortRestRequest,
     responses(
         (status = 200, description = "Short rest applied; returns updated character", body = Character),
+        (status = 400, description = "Bad request: invalid input", body = ErrorResponse),
         (status = 401, description = "Unauthorized", body = ErrorResponse),
-        (status = 404, description = "Character not found", body = ErrorResponse)
+        (status = 403, description = "Forbidden: character belongs to another user", body = ErrorResponse),
+        (status = 404, description = "Character not found", body = ErrorResponse),
+        (status = 422, description = "Unprocessable: JSON deserialization failed"),
+        (status = 500, description = "Internal server error", body = ErrorResponse)
     )
 )]
 pub async fn short_rest(
     State(state): State<AppState>,
     AuthUser(user_id): AuthUser,
-    Path(character_id): Path<Uuid>,
-    Json(payload): Json<ShortRestRequest>,
+    WithJsonRejection(Path(character_id)): WithJsonRejection<Path<Uuid>>,
+    ValidatedJson(payload): ValidatedJson<ShortRestRequest>,
 ) -> Result<Json<Character>> {
     verify_character_ownership(&state.db, character_id, user_id).await?;
 
@@ -70,7 +77,13 @@ pub async fn short_rest(
     let character = sqlx::query_as!(
         Character,
         r#"
-        SELECT c.*, cc.class_id
+        SELECT c.id, c.user_id, c.name, c.experience_pts, c.race_id, c.subrace_id,
+               c.background_id,
+               CASE WHEN cc.character_id IS NULL THEN NULL ELSE cc.class_id END AS class_id,
+               c.str, c.dex, c.con, c.int, c.wis, c.cha,
+               c.max_hp, c.current_hp, c.temp_hp, c.inspiration, c.notes,
+               c.death_saves_successes, c.death_saves_failures,
+               c.cp, c.sp, c.ep, c.gp, c.pp, c.created_at, c.updated_at, c.languages
         FROM characters c
         LEFT JOIN character_classes cc ON cc.character_id = c.id AND cc.is_primary = true
         WHERE c.id = $1
@@ -88,20 +101,24 @@ pub async fn short_rest(
     post,
     path = "/characters/{id}/long-rest",
     tag = "characters",
+    summary = "Apply a long rest to a character",
     security(("bearerAuth" = [])),
     params(
         ("id" = Uuid, Path, description = "Character UUID")
     ),
     responses(
         (status = 200, description = "Long rest applied; returns updated character", body = Character),
+        (status = 400, description = "Bad request: malformed UUID", body = ErrorResponse),
         (status = 401, description = "Unauthorized", body = ErrorResponse),
-        (status = 404, description = "Character not found", body = ErrorResponse)
+        (status = 403, description = "Forbidden: character belongs to another user", body = ErrorResponse),
+        (status = 404, description = "Character not found", body = ErrorResponse),
+        (status = 500, description = "Internal server error", body = ErrorResponse)
     )
 )]
 pub async fn long_rest(
     State(state): State<AppState>,
     AuthUser(user_id): AuthUser,
-    Path(character_id): Path<Uuid>,
+    WithJsonRejection(Path(character_id)): WithJsonRejection<Path<Uuid>>,
 ) -> Result<Json<Character>> {
     verify_character_ownership(&state.db, character_id, user_id).await?;
 
@@ -148,7 +165,13 @@ pub async fn long_rest(
     let character = sqlx::query_as!(
         Character,
         r#"
-        SELECT c.*, cc.class_id
+        SELECT c.id, c.user_id, c.name, c.experience_pts, c.race_id, c.subrace_id,
+               c.background_id,
+               CASE WHEN cc.character_id IS NULL THEN NULL ELSE cc.class_id END AS class_id,
+               c.str, c.dex, c.con, c.int, c.wis, c.cha,
+               c.max_hp, c.current_hp, c.temp_hp, c.inspiration, c.notes,
+               c.death_saves_successes, c.death_saves_failures,
+               c.cp, c.sp, c.ep, c.gp, c.pp, c.created_at, c.updated_at, c.languages
         FROM characters c
         LEFT JOIN character_classes cc ON cc.character_id = c.id AND cc.is_primary = true
         WHERE c.id = $1

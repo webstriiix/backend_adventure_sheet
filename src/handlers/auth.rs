@@ -1,3 +1,4 @@
+use crate::error::ValidatedJson;
 use axum::{Json, extract::State, http::StatusCode, response::IntoResponse};
 use serde::{Deserialize, Serialize};
 use sqlx::query_as;
@@ -32,21 +33,57 @@ pub struct AuthResponse {
     post,
     path = "/signup",
     tag = "auth",
+    summary = "Register a new user",
     request_body = AuthPayload,
     responses(
-        (status = 200, description = "User registered successfully", body = AuthResponse),
-        (status = 400, description = "User already exists or invalid data", body = ErrorResponse)
+        (status = 201, description = "User registered successfully", body = AuthResponse),
+        (status = 400, description = "Bad request: invalid input format", body = ErrorResponse),
+        (status = 409, description = "Conflict: username or email already exists", body = ErrorResponse),
+        (status = 422, description = "Unprocessable: JSON deserialization failed"),
+        (status = 500, description = "Internal server error", body = ErrorResponse)
     )
 )]
 pub async fn signup(
     State(state): State<AppState>,
-    Json(payload): Json<AuthPayload>,
+    ValidatedJson(payload): ValidatedJson<AuthPayload>,
 ) -> Result<impl IntoResponse> {
+    // 0. Reject clearly malformed credentials before touching the database.
+    //    Without this the endpoint happily creates accounts with an empty
+    //    username or a password of one character, which the documented 400
+    //    response level already promises to refuse.
+    let username = payload.username.trim();
+    let email = payload.email.trim();
+
+    if username.is_empty() || username.len() > 64 {
+        return Err(AppError::BadRequest(
+            "username must be 1-64 characters".into(),
+        ));
+    }
+    // Deliberately loose: one '@' with a non-empty local part and a dotted domain.
+    let email_ok = match email.split_once('@') {
+        Some((local, domain)) => {
+            !local.is_empty()
+                && domain.contains('.')
+                && !domain.starts_with('.')
+                && !domain.ends_with('.')
+                && !email.contains(' ')
+        }
+        None => false,
+    };
+    if !email_ok || email.len() > 254 {
+        return Err(AppError::BadRequest("email is not a valid address".into()));
+    }
+    if payload.password.chars().count() < 8 {
+        return Err(AppError::BadRequest(
+            "password must be at least 8 characters".into(),
+        ));
+    }
+
     // 1. Check if user exists
     let exists = sqlx::query!(
         "SELECT id FROM users WHERE email = $1 OR username = $2",
-        payload.email,
-        payload.username
+        email,
+        username
     )
     .fetch_optional(&state.db)
     .await?;
@@ -67,8 +104,8 @@ pub async fn signup(
         VALUES ($1, $2, $3)
         RETURNING id, username, email, password_hash, created_at
         "#,
-        payload.username,
-        payload.email,
+        username,
+        email,
         hash
     )
     .fetch_one(&state.db)
@@ -85,15 +122,18 @@ pub async fn signup(
     post,
     path = "/login",
     tag = "auth",
+    summary = "Authenticate user and obtain JWT token",
     request_body = LoginPayload,
     responses(
-        (status = 200, description = "User login successful", body = AuthResponse),
-        (status = 401, description = "Invalid credentials", body = ErrorResponse)
+        (status = 200, description = "Login successful", body = AuthResponse),
+        (status = 401, description = "Unauthorized: invalid credentials", body = ErrorResponse),
+        (status = 422, description = "Unprocessable: JSON deserialization failed"),
+        (status = 500, description = "Internal server error", body = ErrorResponse)
     )
 )]
 pub async fn login(
     State(state): State<AppState>,
-    Json(payload): Json<LoginPayload>,
+    ValidatedJson(payload): ValidatedJson<LoginPayload>,
 ) -> Result<impl IntoResponse> {
     // 1. Find user
     let user = query_as!(User, "SELECT * FROM users WHERE email = $1", payload.email)

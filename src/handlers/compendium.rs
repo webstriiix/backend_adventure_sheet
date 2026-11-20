@@ -37,9 +37,11 @@ pub struct OptionalFeatureQuery {
     get,
     path = "/spells",
     tag = "compendium",
+    summary = "List spells with optional name and source filters",
     params(ListQuery),
     responses(
-        (status = 200, description = "List spells", body = Vec<Spell>)
+        (status = 200, description = "List of spells", body = Vec<Spell>),
+        (status = 500, description = "Internal server error", body = ErrorResponse)
     )
 )]
 pub async fn list_spells(
@@ -69,9 +71,11 @@ pub async fn list_spells(
     get,
     path = "/items",
     tag = "compendium",
+    summary = "List items with optional name and source filters",
     params(ListQuery),
     responses(
-        (status = 200, description = "List items", body = Vec<Item>)
+        (status = 200, description = "List of items", body = Vec<Item>),
+        (status = 500, description = "Internal server error", body = ErrorResponse)
     )
 )]
 pub async fn list_items(
@@ -103,9 +107,11 @@ pub async fn list_items(
     get,
     path = "/monsters",
     tag = "compendium",
+    summary = "List monsters with optional name and source filters",
     params(ListQuery),
     responses(
-        (status = 200, description = "List monsters", body = Vec<Monster>)
+        (status = 200, description = "List of monsters", body = Vec<Monster>),
+        (status = 500, description = "Internal server error", body = ErrorResponse)
     )
 )]
 pub async fn list_monsters(
@@ -137,9 +143,11 @@ pub async fn list_monsters(
     get,
     path = "/races",
     tag = "compendium",
+    summary = "List races with optional name and source filters",
     params(ListQuery),
     responses(
-        (status = 200, description = "List races", body = Vec<Race>)
+        (status = 200, description = "List of races", body = Vec<Race>),
+        (status = 500, description = "Internal server error", body = ErrorResponse)
     )
 )]
 pub async fn list_races(
@@ -170,9 +178,11 @@ pub async fn list_races(
     get,
     path = "/subraces",
     tag = "compendium",
+    summary = "List subraces with optional name and source filters",
     params(ListQuery),
     responses(
-        (status = 200, description = "List subraces", body = Vec<Subrace>)
+        (status = 200, description = "List of subraces", body = Vec<Subrace>),
+        (status = 500, description = "Internal server error", body = ErrorResponse)
     )
 )]
 pub async fn list_subraces(
@@ -205,13 +215,15 @@ pub async fn list_subraces(
     get,
     path = "/races/{name}/{source}/options",
     tag = "compendium",
+    summary = "List selectable options for a race",
     params(
         ("name" = String, Path, description = "Race name"),
         ("source" = String, Path, description = "Source slug, e.g. XPHB")
     ),
     responses(
-        (status = 200, description = "List race options", body = Vec<crate::models::race_options::RaceOption>),
-        (status = 404, description = "Race not found", body = ErrorResponse)
+        (status = 200, description = "List of race options", body = Vec<crate::models::race_options::RaceOption>),
+        (status = 404, description = "Race not found", body = ErrorResponse),
+        (status = 500, description = "Internal server error", body = ErrorResponse)
     )
 )]
 pub async fn list_race_options(
@@ -259,9 +271,11 @@ pub async fn list_race_options(
     get,
     path = "/backgrounds",
     tag = "compendium",
+    summary = "List backgrounds with optional name and source filters",
     params(ListQuery),
     responses(
-        (status = 200, description = "List backgrounds", body = Vec<Background>)
+        (status = 200, description = "List of backgrounds", body = Vec<Background>),
+        (status = 500, description = "Internal server error", body = ErrorResponse)
     )
 )]
 pub async fn list_backgrounds(
@@ -292,9 +306,11 @@ pub async fn list_backgrounds(
     get,
     path = "/feats",
     tag = "compendium",
+    summary = "List feats with optional name and source filters",
     params(ListQuery),
     responses(
-        (status = 200, description = "List feats", body = Vec<Feat>)
+        (status = 200, description = "List of feats", body = Vec<Feat>),
+        (status = 500, description = "Internal server error", body = ErrorResponse)
     )
 )]
 pub async fn list_feats(
@@ -329,9 +345,11 @@ pub async fn list_feats(
     get,
     path = "/optional-features",
     tag = "compendium",
+    summary = "List optional features with filters",
     params(OptionalFeatureQuery),
     responses(
-        (status = 200, description = "List optional features", body = Vec<OptionalFeature>)
+        (status = 200, description = "List of optional features", body = Vec<OptionalFeature>),
+        (status = 500, description = "Internal server error", body = ErrorResponse)
     )
 )]
 pub async fn list_optional_features(
@@ -365,11 +383,13 @@ pub async fn list_optional_features(
     get,
     path = "/races/{race_id}/lineages",
     tag = "compendium",
+    summary = "List available lineages for a race",
     params(
         ("race_id" = i32, Path, description = "Race ID")
     ),
     responses(
-        (status = 200, description = "List race lineages", body = Vec<crate::models::race_lineages::RaceLineage>)
+        (status = 200, description = "List of race lineages", body = Vec<crate::models::race_lineages::RaceLineage>),
+        (status = 500, description = "Internal server error", body = ErrorResponse)
     )
 )]
 pub async fn get_race_lineages(

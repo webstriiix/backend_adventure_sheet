@@ -1,4 +1,6 @@
 use super::{AuthUser, verify_character_ownership};
+use crate::error::ValidatedJson;
+use crate::error::WithJsonRejection;
 use crate::{
     db::AppState,
     error::{AppError, ErrorResponse, Result},
@@ -34,20 +36,24 @@ pub struct CharacterSpellRow {
     get,
     path = "/characters/{id}/spells",
     tag = "characters",
+    summary = "List all spells known by a character",
     security(("bearerAuth" = [])),
     params(
         ("id" = Uuid, Path, description = "Character UUID")
     ),
     responses(
         (status = 200, description = "List character spells", body = Vec<CharacterSpellRow>),
+        (status = 400, description = "Bad request: malformed UUID", body = ErrorResponse),
         (status = 401, description = "Unauthorized", body = ErrorResponse),
-        (status = 404, description = "Character not found", body = ErrorResponse)
+        (status = 403, description = "Forbidden: character belongs to another user", body = ErrorResponse),
+        (status = 404, description = "Character not found", body = ErrorResponse),
+        (status = 500, description = "Internal server error", body = ErrorResponse)
     )
 )]
 pub async fn list_character_spells(
     State(state): State<AppState>,
     AuthUser(user_id): AuthUser,
-    Path(character_id): Path<Uuid>,
+    WithJsonRejection(Path(character_id)): WithJsonRejection<Path<Uuid>>,
 ) -> Result<Json<Vec<CharacterSpellRow>>> {
     verify_character_ownership(&state.db, character_id, user_id).await?;
 
@@ -67,6 +73,7 @@ pub async fn list_character_spells(
     post,
     path = "/characters/{id}/spells",
     tag = "characters",
+    summary = "Add a spell to a character",
     security(("bearerAuth" = [])),
     params(
         ("id" = Uuid, Path, description = "Character UUID")
@@ -74,15 +81,20 @@ pub async fn list_character_spells(
     request_body = AddCharacterSpell,
     responses(
         (status = 200, description = "Spell added to character", body = CharacterSpellRow),
+        (status = 400, description = "Bad request: invalid input", body = ErrorResponse),
         (status = 401, description = "Unauthorized", body = ErrorResponse),
-        (status = 404, description = "Character or spell not found", body = ErrorResponse)
+        (status = 403, description = "Forbidden: character belongs to another user", body = ErrorResponse),
+        (status = 404, description = "Character or spell not found", body = ErrorResponse),
+        (status = 409, description = "Conflict: spell already known by character", body = ErrorResponse),
+        (status = 422, description = "Unprocessable: JSON deserialization failed"),
+        (status = 500, description = "Internal server error", body = ErrorResponse)
     )
 )]
 pub async fn add_character_spell(
     State(state): State<AppState>,
     AuthUser(user_id): AuthUser,
-    Path(character_id): Path<Uuid>,
-    Json(payload): Json<AddCharacterSpell>,
+    WithJsonRejection(Path(character_id)): WithJsonRejection<Path<Uuid>>,
+    ValidatedJson(payload): ValidatedJson<AddCharacterSpell>,
 ) -> Result<Json<CharacterSpellRow>> {
     verify_character_ownership(&state.db, character_id, user_id).await?;
 
@@ -108,6 +120,7 @@ pub async fn add_character_spell(
     put,
     path = "/characters/{id}/spells/{spell_id}",
     tag = "characters",
+    summary = "Update a character spell's preparation state or notes",
     security(("bearerAuth" = [])),
     params(
         ("id" = Uuid, Path, description = "Character UUID"),
@@ -116,15 +129,19 @@ pub async fn add_character_spell(
     request_body = UpdateCharacterSpell,
     responses(
         (status = 200, description = "Spell preparation state updated", body = CharacterSpellRow),
+        (status = 400, description = "Bad request: invalid input", body = ErrorResponse),
         (status = 401, description = "Unauthorized", body = ErrorResponse),
-        (status = 404, description = "Character or spell not found", body = ErrorResponse)
+        (status = 403, description = "Forbidden: character belongs to another user", body = ErrorResponse),
+        (status = 404, description = "Character or spell not found", body = ErrorResponse),
+        (status = 422, description = "Unprocessable: JSON deserialization failed"),
+        (status = 500, description = "Internal server error", body = ErrorResponse)
     )
 )]
 pub async fn update_character_spell(
     State(state): State<AppState>,
     AuthUser(user_id): AuthUser,
     Path((character_id, spell_id)): Path<(Uuid, i32)>,
-    Json(payload): Json<UpdateCharacterSpell>,
+    ValidatedJson(payload): ValidatedJson<UpdateCharacterSpell>,
 ) -> Result<Json<CharacterSpellRow>> {
     verify_character_ownership(&state.db, character_id, user_id).await?;
 
@@ -151,6 +168,7 @@ pub async fn update_character_spell(
     delete,
     path = "/characters/{id}/spells/{spell_id}",
     tag = "characters",
+    summary = "Remove a spell from a character",
     security(("bearerAuth" = [])),
     params(
         ("id" = Uuid, Path, description = "Character UUID"),
@@ -159,7 +177,9 @@ pub async fn update_character_spell(
     responses(
         (status = 204, description = "Spell removed from character"),
         (status = 401, description = "Unauthorized", body = ErrorResponse),
-        (status = 404, description = "Character or spell not found", body = ErrorResponse)
+        (status = 403, description = "Forbidden: character belongs to another user", body = ErrorResponse),
+        (status = 404, description = "Character or spell not found", body = ErrorResponse),
+        (status = 500, description = "Internal server error", body = ErrorResponse)
     )
 )]
 pub async fn remove_character_spell(

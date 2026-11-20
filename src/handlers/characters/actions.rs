@@ -2,6 +2,7 @@
 #![allow(clippy::collapsible_if)]
 
 use super::{AuthUser, verify_character_ownership};
+use crate::error::WithJsonRejection;
 use crate::models::action::{ActionItem, ActionPayload};
 use crate::{
     db::AppState,
@@ -23,20 +24,24 @@ struct ActionFileData {
     get,
     path = "/characters/{id}/actions",
     tag = "characters",
+    summary = "Get aggregated actions available to a character",
     security(("bearerAuth" = [])),
     params(
         ("id" = Uuid, Path, description = "Character UUID")
     ),
     responses(
         (status = 200, description = "Aggregated character actions grouped by category", body = ActionPayload),
+        (status = 400, description = "Bad request: malformed UUID", body = ErrorResponse),
         (status = 401, description = "Unauthorized", body = ErrorResponse),
-        (status = 404, description = "Character not found", body = ErrorResponse)
+        (status = 403, description = "Forbidden: character belongs to another user", body = ErrorResponse),
+        (status = 404, description = "Character not found", body = ErrorResponse),
+        (status = 500, description = "Internal server error", body = ErrorResponse)
     )
 )]
 pub async fn get_character_actions(
     State(state): State<AppState>,
     AuthUser(user_id): AuthUser,
-    Path(id): Path<Uuid>,
+    WithJsonRejection(Path(id)): WithJsonRejection<Path<Uuid>>,
 ) -> Result<Json<ActionPayload>> {
     verify_character_ownership(&state.db, id, user_id).await?;
 

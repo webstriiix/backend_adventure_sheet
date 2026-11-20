@@ -1,4 +1,6 @@
 use super::{AuthUser, verify_character_ownership};
+use crate::error::ValidatedJson;
+use crate::error::WithJsonRejection;
 use crate::{
     db::AppState,
     error::{AppError, ErrorResponse, Result},
@@ -40,20 +42,24 @@ pub struct UpdateCharacterProficiency {
     get,
     path = "/characters/{id}/proficiencies",
     tag = "characters",
+    summary = "List all proficiencies of a character",
     security(("bearerAuth" = [])),
     params(
         ("id" = Uuid, Path, description = "Character UUID")
     ),
     responses(
         (status = 200, description = "List character proficiencies", body = Vec<CharacterProficiencyRow>),
+        (status = 400, description = "Bad request: malformed UUID", body = ErrorResponse),
         (status = 401, description = "Unauthorized", body = ErrorResponse),
-        (status = 404, description = "Character not found", body = ErrorResponse)
+        (status = 403, description = "Forbidden: character belongs to another user", body = ErrorResponse),
+        (status = 404, description = "Character not found", body = ErrorResponse),
+        (status = 500, description = "Internal server error", body = ErrorResponse)
     )
 )]
 pub async fn list_character_proficiencies(
     State(state): State<AppState>,
     AuthUser(user_id): AuthUser,
-    Path(character_id): Path<Uuid>,
+    WithJsonRejection(Path(character_id)): WithJsonRejection<Path<Uuid>>,
 ) -> Result<Json<Vec<CharacterProficiencyRow>>> {
     verify_character_ownership(&state.db, character_id, user_id).await?;
 
@@ -73,6 +79,7 @@ pub async fn list_character_proficiencies(
     post,
     path = "/characters/{id}/proficiencies",
     tag = "characters",
+    summary = "Add a proficiency to a character",
     security(("bearerAuth" = [])),
     params(
         ("id" = Uuid, Path, description = "Character UUID")
@@ -82,15 +89,18 @@ pub async fn list_character_proficiencies(
         (status = 200, description = "Proficiency added or updated", body = CharacterProficiencyRow),
         (status = 400, description = "Invalid category, name, or proficiency type", body = ErrorResponse),
         (status = 401, description = "Unauthorized", body = ErrorResponse),
+        (status = 403, description = "Forbidden: character belongs to another user", body = ErrorResponse),
         (status = 404, description = "Character not found", body = ErrorResponse),
-        (status = 409, description = "Duplicate skill requires replacement", body = ErrorResponse)
+        (status = 409, description = "Duplicate skill requires replacement", body = ErrorResponse),
+        (status = 422, description = "Unprocessable: JSON deserialization failed"),
+        (status = 500, description = "Internal server error", body = ErrorResponse)
     )
 )]
 pub async fn add_character_proficiency(
     State(state): State<AppState>,
     AuthUser(user_id): AuthUser,
-    Path(character_id): Path<Uuid>,
-    Json(payload): Json<AddCharacterProficiency>,
+    WithJsonRejection(Path(character_id)): WithJsonRejection<Path<Uuid>>,
+    ValidatedJson(payload): ValidatedJson<AddCharacterProficiency>,
 ) -> Result<Json<CharacterProficiencyRow>> {
     verify_character_ownership(&state.db, character_id, user_id).await?;
 
@@ -163,20 +173,24 @@ pub async fn add_character_proficiency(
     get,
     path = "/characters/{id}/proficiencies/skills",
     tag = "characters",
+    summary = "List only learned skill names for a character",
     security(("bearerAuth" = [])),
     params(
         ("id" = Uuid, Path, description = "Character UUID")
     ),
     responses(
         (status = 200, description = "List learned skill names", body = Vec<String>),
+        (status = 400, description = "Bad request: malformed UUID", body = ErrorResponse),
         (status = 401, description = "Unauthorized", body = ErrorResponse),
-        (status = 404, description = "Character not found", body = ErrorResponse)
+        (status = 403, description = "Forbidden: character belongs to another user", body = ErrorResponse),
+        (status = 404, description = "Character not found", body = ErrorResponse),
+        (status = 500, description = "Internal server error", body = ErrorResponse)
     )
 )]
 pub async fn list_character_skills_only(
     State(state): State<AppState>,
     AuthUser(user_id): AuthUser,
-    Path(character_id): Path<Uuid>,
+    WithJsonRejection(Path(character_id)): WithJsonRejection<Path<Uuid>>,
 ) -> Result<Json<Vec<String>>> {
     verify_character_ownership(&state.db, character_id, user_id).await?;
 
@@ -197,6 +211,7 @@ pub async fn list_character_skills_only(
     post,
     path = "/characters/{id}/proficiencies/batch",
     tag = "characters",
+    summary = "Add multiple proficiencies to a character in one request",
     security(("bearerAuth" = [])),
     params(
         ("id" = Uuid, Path, description = "Character UUID")
@@ -204,15 +219,19 @@ pub async fn list_character_skills_only(
     request_body = Vec<AddCharacterProficiency>,
     responses(
         (status = 200, description = "Batch proficiencies processed", body = Vec<CharacterProficiencyRow>),
+        (status = 400, description = "Bad request: invalid input", body = ErrorResponse),
         (status = 401, description = "Unauthorized", body = ErrorResponse),
-        (status = 404, description = "Character not found", body = ErrorResponse)
+        (status = 403, description = "Forbidden: character belongs to another user", body = ErrorResponse),
+        (status = 404, description = "Character not found", body = ErrorResponse),
+        (status = 422, description = "Unprocessable: JSON deserialization failed"),
+        (status = 500, description = "Internal server error", body = ErrorResponse)
     )
 )]
 pub async fn add_character_proficiencies_batch(
     State(state): State<AppState>,
     AuthUser(user_id): AuthUser,
-    Path(character_id): Path<Uuid>,
-    Json(payloads): Json<Vec<AddCharacterProficiency>>,
+    WithJsonRejection(Path(character_id)): WithJsonRejection<Path<Uuid>>,
+    ValidatedJson(payloads): ValidatedJson<Vec<AddCharacterProficiency>>,
 ) -> Result<Json<Vec<CharacterProficiencyRow>>> {
     verify_character_ownership(&state.db, character_id, user_id).await?;
 
@@ -286,6 +305,7 @@ pub async fn add_character_proficiencies_batch(
     patch,
     path = "/characters/{id}/proficiencies/{prof_id}",
     tag = "characters",
+    summary = "Update a character proficiency",
     security(("bearerAuth" = [])),
     params(
         ("id" = Uuid, Path, description = "Character UUID"),
@@ -296,14 +316,17 @@ pub async fn add_character_proficiencies_batch(
         (status = 200, description = "Proficiency updated", body = CharacterProficiencyRow),
         (status = 400, description = "Invalid proficiency type", body = ErrorResponse),
         (status = 401, description = "Unauthorized", body = ErrorResponse),
-        (status = 404, description = "Proficiency not found", body = ErrorResponse)
+        (status = 403, description = "Forbidden: character belongs to another user", body = ErrorResponse),
+        (status = 404, description = "Proficiency not found", body = ErrorResponse),
+        (status = 422, description = "Unprocessable: JSON deserialization failed"),
+        (status = 500, description = "Internal server error", body = ErrorResponse)
     )
 )]
 pub async fn update_character_proficiency(
     State(state): State<AppState>,
     AuthUser(user_id): AuthUser,
     Path((character_id, prof_id)): Path<(Uuid, i32)>,
-    Json(payload): Json<UpdateCharacterProficiency>,
+    ValidatedJson(payload): ValidatedJson<UpdateCharacterProficiency>,
 ) -> Result<Json<CharacterProficiencyRow>> {
     verify_character_ownership(&state.db, character_id, user_id).await?;
 
@@ -338,6 +361,7 @@ pub async fn update_character_proficiency(
     delete,
     path = "/characters/{id}/proficiencies/{prof_id}",
     tag = "characters",
+    summary = "Remove a proficiency from a character",
     security(("bearerAuth" = [])),
     params(
         ("id" = Uuid, Path, description = "Character UUID"),
@@ -346,7 +370,9 @@ pub async fn update_character_proficiency(
     responses(
         (status = 204, description = "Proficiency removed"),
         (status = 401, description = "Unauthorized", body = ErrorResponse),
-        (status = 404, description = "Proficiency not found", body = ErrorResponse)
+        (status = 403, description = "Forbidden: character belongs to another user", body = ErrorResponse),
+        (status = 404, description = "Proficiency not found", body = ErrorResponse),
+        (status = 500, description = "Internal server error", body = ErrorResponse)
     )
 )]
 pub async fn remove_character_proficiency(

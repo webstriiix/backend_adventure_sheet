@@ -2,6 +2,8 @@
 #![allow(clippy::collapsible_if)]
 
 use super::{AuthUser, verify_character_ownership};
+use crate::error::ValidatedJson;
+use crate::error::WithJsonRejection;
 use crate::models::race_options::RaceOption;
 use crate::{
     db::AppState,
@@ -26,6 +28,7 @@ pub struct CreateCharacterRaceOption {
     post,
     path = "/characters/{id}/race-options",
     tag = "characters",
+    summary = "Save selected race options for a character",
     security(("bearerAuth" = [])),
     params(
         ("id" = Uuid, Path, description = "Character UUID")
@@ -35,14 +38,17 @@ pub struct CreateCharacterRaceOption {
         (status = 200, description = "Race option selection saved", body = crate::models::race_options::CharacterRaceOption),
         (status = 400, description = "Invalid choice count or mismatch", body = ErrorResponse),
         (status = 401, description = "Unauthorized", body = ErrorResponse),
-        (status = 404, description = "Race option not found", body = ErrorResponse)
+        (status = 403, description = "Forbidden: character belongs to another user", body = ErrorResponse),
+        (status = 404, description = "Race option not found", body = ErrorResponse),
+        (status = 422, description = "Unprocessable: JSON deserialization failed"),
+        (status = 500, description = "Internal server error", body = ErrorResponse)
     )
 )]
 pub async fn add_character_race_option(
     State(state): State<AppState>,
     AuthUser(user_id): AuthUser,
-    Path(id): Path<Uuid>,
-    Json(payload): Json<CreateCharacterRaceOption>,
+    WithJsonRejection(Path(id)): WithJsonRejection<Path<Uuid>>,
+    ValidatedJson(payload): ValidatedJson<CreateCharacterRaceOption>,
 ) -> Result<Json<crate::models::race_options::CharacterRaceOption>> {
     // verify ownership
     verify_character_ownership(&state.db, id, user_id).await?;
