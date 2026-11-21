@@ -151,7 +151,8 @@ pub struct CreateCharacter {
     pub int: i32,
     pub wis: i32,
     pub cha: i32,
-    pub max_hp: i32,
+    #[deprecated(note = "Ignored by server; max_hp is calculated from class hit die and CON modifier")]
+    pub max_hp: Option<i32>,
     pub bonus_feat_id: Option<i32>,
     pub background_feat_id: Option<i32>,
     pub languages: Option<Vec<String>>,

@@ -113,6 +113,7 @@ pub async fn get_character(
         (status = 200, description = "Character created successfully", body = Character),
         (status = 400, description = "Invalid creation data", body = ErrorResponse),
         (status = 401, description = "Unauthorized", body = ErrorResponse),
+        (status = 404, description = "Class, race, or feat not found", body = ErrorResponse),
         (status = 422, description = "Unprocessable: JSON deserialization failed"),
         (status = 500, description = "Internal server error", body = ErrorResponse)
     )
@@ -148,11 +149,21 @@ pub async fn create_character(
             )));
         }
     }
-    if payload.max_hp < 1 {
-        return Err(AppError::BadRequest("max_hp must be at least 1".into()));
-    }
 
     let mut tx = state.db.begin().await?;
+
+    // Validate class exists inside the transaction before inserting anything
+    let class_row = sqlx::query!(
+        "SELECT hit_die FROM classes WHERE id = $1",
+        payload.class_id
+    )
+    .fetch_optional(&mut *tx)
+    .await?
+    .ok_or_else(|| AppError::NotFound("Class not found".into()))?;
+
+    // Level 1 max HP = class hit die maximum + CON modifier, bounded below at 1
+    let con_mod = crate::rules::ability_modifier(payload.con);
+    let calculated_max_hp = (class_row.hit_die + con_mod).max(1);
 
     let row = sqlx::query!(
         r#"
@@ -182,7 +193,7 @@ pub async fn create_character(
         payload.int,
         payload.wis,
         payload.cha,
-        payload.max_hp,
+        calculated_max_hp,
         payload.languages.as_deref()
     )
     .fetch_one(&mut *tx)

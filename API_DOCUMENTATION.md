@@ -726,7 +726,7 @@ Create a new character.
 | `int` | integer | Yes | Intelligence score |
 | `wis` | integer | Yes | Wisdom score |
 | `cha` | integer | Yes | Charisma score |
-| `max_hp` | integer | Yes | Maximum hit points (`current_hp` set equal) |
+| `max_hp` | integer | No | *(Deprecated)* Ignored by server. Maximum hit points (`max_hp` and initial `current_hp`) are calculated on the server from class hit die maximum + Constitution modifier, bounded below at 1 |
 | `bonus_feat_id` | integer | No | Feat ID to add if race grants one |
 | `background_feat_id` | integer | No | Feat ID to add if background grants one |
 | `languages` | array of strings | No | Array of language names (e.g. `["common", "elvish"]`) |
