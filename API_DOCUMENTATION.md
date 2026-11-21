@@ -827,9 +827,9 @@ Update a character.
 | `subrace_id` | integer | No | Subrace FK |
 | `background_id` | integer | No | Background FK |
 | `str`-`cha` | integer | Yes | Ability scores |
-| `max_hp` | integer | Yes | Max hit points |
-| `current_hp` | integer | Yes | Current hit points |
-| `temp_hp` | integer | Yes | Temporary hit points (default `0`) |
+| `max_hp` | integer | Yes | Max hit points (must be >= 1) |
+| `current_hp` | integer | Yes | Current hit points (clamped to `0..=max_hp`) |
+| `temp_hp` | integer | Yes | Temporary hit points (default `0`, cannot be negative) |
 | `inspiration` | boolean | No | Inspiration flag (null = keep current) |
 | `notes` | string | No | Notes (null = keep current) |
 | `death_saves_successes` | integer | No | Death save successes (null = keep current) |

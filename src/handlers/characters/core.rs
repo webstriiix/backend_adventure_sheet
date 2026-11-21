@@ -395,6 +395,15 @@ pub async fn update_character(
 
     tracing::info!(character_id = %id, "Starting character update (wizard step)");
 
+    if payload.max_hp < 1 {
+        return Err(AppError::BadRequest("max_hp must be at least 1".into()));
+    }
+    if payload.temp_hp < 0 {
+        return Err(AppError::BadRequest("temp_hp cannot be negative".into()));
+    }
+
+    let clamped_current_hp = payload.current_hp.clamp(0, payload.max_hp);
+
     let updated = sqlx::query!(
         r#"
         UPDATE characters SET
@@ -426,7 +435,7 @@ pub async fn update_character(
         payload.cha,
         payload.max_hp,
         payload.experience_pts,
-        payload.current_hp,
+        clamped_current_hp,
         payload.temp_hp,
         payload.inspiration,
         payload.notes,
