@@ -116,8 +116,8 @@ pub async fn get_character_actions(
     .fetch_one(&state.db)
     .await?;
 
-    let str_mod = (character.str - 10) / 2;
-    let dex_mod = (character.dex - 10) / 2;
+    let str_mod = crate::rules::ability_modifier(character.str);
+    let dex_mod = crate::rules::ability_modifier(character.dex);
 
     let total_level = sqlx::query!(
         "SELECT COALESCE(SUM(level), 1) as level FROM character_classes WHERE character_id = $1",
