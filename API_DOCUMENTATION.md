@@ -52,6 +52,7 @@ All errors return JSON:
 | `400` | Bad Request |
 | `401` | Unauthorized (missing/invalid token) |
 | `404` | Not Found |
+| `409` | Conflict (e.g. duplicate user or skill) |
 | `500` | Internal Server Error |
 
 ---
@@ -108,7 +109,8 @@ Create a new user account.
 ```
 
 **Errors:**
-- `400` — User already exists (duplicate username or email)
+- `400` — Invalid input format (malformed email, short password, empty username)
+- `409` — User already exists (duplicate username or email)
 
 ---
 

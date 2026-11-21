@@ -89,7 +89,7 @@ pub async fn signup(
     .await?;
 
     if exists.is_some() {
-        return Err(AppError::BadRequest("User already exists".into()));
+        return Err(AppError::Conflict("User already exists".into()));
     }
 
     // 2. Hash password
@@ -109,7 +109,15 @@ pub async fn signup(
         hash
     )
     .fetch_one(&state.db)
-    .await?;
+    .await
+    .map_err(|e| {
+        if let sqlx::Error::Database(ref db_err) = e
+            && db_err.is_unique_violation()
+        {
+            return AppError::Conflict("User already exists".into());
+        }
+        AppError::DatabaseError(e)
+    })?;
 
     // 4. Generate token
     let token = auth::create_token(user.id, &state.config.jwt_secret)

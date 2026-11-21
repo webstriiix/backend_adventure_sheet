@@ -836,6 +836,31 @@ async fn test_contract_success_and_error_responses_match_spec(pool: PgPool) {
         Err(e) => failures.push(e),
     }
 
+    // Also test 409 Conflict on duplicate signup in contract test
+    let dup_signup_req = build_request(
+        &Method::POST,
+        "/signup",
+        Some(
+            r#"{"username":"contract_user","email":"contract_user@test.com","password":"password123"}"#,
+        ),
+        None,
+        false,
+    );
+    let resp = app
+        .router
+        .clone()
+        .oneshot(dup_signup_req)
+        .await
+        .expect("router call");
+    assert_eq!(resp.status(), StatusCode::CONFLICT);
+    let bytes = axum::body::to_bytes(resp.into_body(), 64 * 1024)
+        .await
+        .expect("read body");
+    match validate_response(&openapi, "post /signup", 409, &bytes) {
+        Ok(()) => checked += 1,
+        Err(e) => failures.push(e),
+    }
+
     assert!(
         failures.is_empty(),
         "{} contract violation(s) across {checked} validated response(s):\n\n{}",
