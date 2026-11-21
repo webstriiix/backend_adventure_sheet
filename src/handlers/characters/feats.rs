@@ -48,8 +48,7 @@ pub struct CharacterFeatRow {
         (status = 200, description = "List character feats", body = Vec<CharacterFeatRow>),
         (status = 400, description = "Bad request: malformed UUID", body = ErrorResponse),
         (status = 401, description = "Unauthorized", body = ErrorResponse),
-        (status = 403, description = "Forbidden: character belongs to another user", body = ErrorResponse),
-        (status = 404, description = "Character not found", body = ErrorResponse),
+        (status = 404, description = "Character not found, or it belongs to another user", body = ErrorResponse),
         (status = 500, description = "Internal server error", body = ErrorResponse)
     )
 )]
@@ -86,7 +85,6 @@ pub async fn list_character_feats(
         (status = 200, description = "Feat added to character", body = CharacterFeatRow),
         (status = 400, description = "Bad request: invalid input", body = ErrorResponse),
         (status = 401, description = "Unauthorized", body = ErrorResponse),
-        (status = 403, description = "Forbidden: character belongs to another user", body = ErrorResponse),
         (status = 404, description = "Character or feat not found", body = ErrorResponse),
         (status = 409, description = "Conflict: feat already taken", body = ErrorResponse),
         (status = 422, description = "Unprocessable: JSON deserialization failed"),
@@ -154,7 +152,6 @@ pub async fn add_character_feat(
     responses(
         (status = 204, description = "Character feat removed"),
         (status = 401, description = "Unauthorized", body = ErrorResponse),
-        (status = 403, description = "Forbidden: character belongs to another user", body = ErrorResponse),
         (status = 404, description = "Character or feat not found", body = ErrorResponse),
         (status = 500, description = "Internal server error", body = ErrorResponse)
     )
@@ -202,7 +199,6 @@ pub struct UpdateFeatureUses {
         (status = 200, description = "Feature uses updated", body = CharacterFeatRow),
         (status = 400, description = "Bad request: invalid input", body = ErrorResponse),
         (status = 401, description = "Unauthorized", body = ErrorResponse),
-        (status = 403, description = "Forbidden: character belongs to another user", body = ErrorResponse),
         (status = 404, description = "Character or feat not found", body = ErrorResponse),
         (status = 422, description = "Unprocessable: JSON deserialization failed"),
         (status = 500, description = "Internal server error", body = ErrorResponse)

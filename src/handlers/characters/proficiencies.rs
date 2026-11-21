@@ -51,8 +51,7 @@ pub struct UpdateCharacterProficiency {
         (status = 200, description = "List character proficiencies", body = Vec<CharacterProficiencyRow>),
         (status = 400, description = "Bad request: malformed UUID", body = ErrorResponse),
         (status = 401, description = "Unauthorized", body = ErrorResponse),
-        (status = 403, description = "Forbidden: character belongs to another user", body = ErrorResponse),
-        (status = 404, description = "Character not found", body = ErrorResponse),
+        (status = 404, description = "Character not found, or it belongs to another user", body = ErrorResponse),
         (status = 500, description = "Internal server error", body = ErrorResponse)
     )
 )]
@@ -89,8 +88,7 @@ pub async fn list_character_proficiencies(
         (status = 200, description = "Proficiency added or updated", body = CharacterProficiencyRow),
         (status = 400, description = "Invalid category, name, or proficiency type", body = ErrorResponse),
         (status = 401, description = "Unauthorized", body = ErrorResponse),
-        (status = 403, description = "Forbidden: character belongs to another user", body = ErrorResponse),
-        (status = 404, description = "Character not found", body = ErrorResponse),
+        (status = 404, description = "Character not found, or it belongs to another user", body = ErrorResponse),
         (status = 409, description = "Duplicate skill requires replacement", body = ErrorResponse),
         (status = 422, description = "Unprocessable: JSON deserialization failed"),
         (status = 500, description = "Internal server error", body = ErrorResponse)
@@ -182,8 +180,7 @@ pub async fn add_character_proficiency(
         (status = 200, description = "List learned skill names", body = Vec<String>),
         (status = 400, description = "Bad request: malformed UUID", body = ErrorResponse),
         (status = 401, description = "Unauthorized", body = ErrorResponse),
-        (status = 403, description = "Forbidden: character belongs to another user", body = ErrorResponse),
-        (status = 404, description = "Character not found", body = ErrorResponse),
+        (status = 404, description = "Character not found, or it belongs to another user", body = ErrorResponse),
         (status = 500, description = "Internal server error", body = ErrorResponse)
     )
 )]
@@ -221,8 +218,7 @@ pub async fn list_character_skills_only(
         (status = 200, description = "Batch proficiencies processed", body = Vec<CharacterProficiencyRow>),
         (status = 400, description = "Bad request: invalid input", body = ErrorResponse),
         (status = 401, description = "Unauthorized", body = ErrorResponse),
-        (status = 403, description = "Forbidden: character belongs to another user", body = ErrorResponse),
-        (status = 404, description = "Character not found", body = ErrorResponse),
+        (status = 404, description = "Character not found, or it belongs to another user", body = ErrorResponse),
         (status = 422, description = "Unprocessable: JSON deserialization failed"),
         (status = 500, description = "Internal server error", body = ErrorResponse)
     )
@@ -316,7 +312,6 @@ pub async fn add_character_proficiencies_batch(
         (status = 200, description = "Proficiency updated", body = CharacterProficiencyRow),
         (status = 400, description = "Invalid proficiency type", body = ErrorResponse),
         (status = 401, description = "Unauthorized", body = ErrorResponse),
-        (status = 403, description = "Forbidden: character belongs to another user", body = ErrorResponse),
         (status = 404, description = "Proficiency not found", body = ErrorResponse),
         (status = 422, description = "Unprocessable: JSON deserialization failed"),
         (status = 500, description = "Internal server error", body = ErrorResponse)
@@ -370,7 +365,6 @@ pub async fn update_character_proficiency(
     responses(
         (status = 204, description = "Proficiency removed"),
         (status = 401, description = "Unauthorized", body = ErrorResponse),
-        (status = 403, description = "Forbidden: character belongs to another user", body = ErrorResponse),
         (status = 404, description = "Proficiency not found", body = ErrorResponse),
         (status = 500, description = "Internal server error", body = ErrorResponse)
     )

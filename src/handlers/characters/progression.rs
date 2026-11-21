@@ -28,8 +28,7 @@ use uuid::Uuid;
         (status = 200, description = "Progression roadmap and decision points", body = ProgressionManifest),
         (status = 400, description = "Bad request: malformed UUID", body = ErrorResponse),
         (status = 401, description = "Unauthorized", body = ErrorResponse),
-        (status = 403, description = "Forbidden: character belongs to another user", body = ErrorResponse),
-        (status = 404, description = "Character not found", body = ErrorResponse),
+        (status = 404, description = "Character not found, or it belongs to another user", body = ErrorResponse),
         (status = 500, description = "Internal server error", body = ErrorResponse)
     )
 )]

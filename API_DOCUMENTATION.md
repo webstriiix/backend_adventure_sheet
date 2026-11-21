@@ -1800,8 +1800,8 @@ Response 200 (persisted selection):
 
 Errors:
 - `400` — invalid selection, violates min/max or not in choices
-- `401`/`403` — auth/ownership failures
-- `404` — race option not found
+- `401` — missing/invalid token
+- `404` — character not found, belongs to another user, or race option not found
 
 ---
 

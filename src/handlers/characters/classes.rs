@@ -27,8 +27,7 @@ use uuid::Uuid;
         (status = 200, description = "List character classes and levels", body = Vec<CharacterClassInfo>),
         (status = 400, description = "Bad request: malformed UUID", body = ErrorResponse),
         (status = 401, description = "Unauthorized", body = ErrorResponse),
-        (status = 403, description = "Forbidden: character belongs to another user", body = ErrorResponse),
-        (status = 404, description = "Character not found", body = ErrorResponse),
+        (status = 404, description = "Character not found, or it belongs to another user", body = ErrorResponse),
         (status = 500, description = "Internal server error", body = ErrorResponse)
     )
 )]
@@ -83,7 +82,6 @@ pub async fn list_character_classes(
         (status = 200, description = "Class added (multiclassing)", body = Character),
         (status = 400, description = "Multiclass prerequisites not met", body = ErrorResponse),
         (status = 401, description = "Unauthorized", body = ErrorResponse),
-        (status = 403, description = "Forbidden: character belongs to another user", body = ErrorResponse),
         (status = 404, description = "Character or class not found", body = ErrorResponse),
         (status = 409, description = "Conflict: class already taken", body = ErrorResponse),
         (status = 422, description = "Unprocessable: JSON deserialization failed"),
@@ -211,7 +209,6 @@ pub async fn add_character_class(
         (status = 200, description = "Character class level or subclass updated", body = Character),
         (status = 400, description = "Total level exceeds 20 or subclass unlock requirements not met", body = ErrorResponse),
         (status = 401, description = "Unauthorized", body = ErrorResponse),
-        (status = 403, description = "Forbidden: character belongs to another user", body = ErrorResponse),
         (status = 404, description = "Character or class not found", body = ErrorResponse),
         (status = 422, description = "Unprocessable: JSON deserialization failed"),
         (status = 500, description = "Internal server error", body = ErrorResponse)
