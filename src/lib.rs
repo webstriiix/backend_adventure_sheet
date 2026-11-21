@@ -6,4 +6,5 @@ pub mod handlers;
 pub mod importers;
 pub mod models;
 pub mod routes;
+pub mod rules;
 pub mod services;
