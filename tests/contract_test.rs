@@ -813,6 +813,29 @@ async fn test_contract_success_and_error_responses_match_spec(pool: PgPool) {
         }
     }
 
+    // Also test 400 Bad Request on invalid death saves (successes out of range)
+    let bad_death_saves_req = build_request(
+        &Method::PATCH,
+        &format!("/characters/{}/death-saves", fx.cid),
+        Some(r#"{"successes":5}"#),
+        Some(&token),
+        false,
+    );
+    let resp = app
+        .router
+        .clone()
+        .oneshot(bad_death_saves_req)
+        .await
+        .expect("router call");
+    assert_eq!(resp.status(), StatusCode::BAD_REQUEST);
+    let bytes = axum::body::to_bytes(resp.into_body(), 64 * 1024)
+        .await
+        .expect("read body");
+    match validate_response(&openapi, "patch /characters/{id}/death-saves", 400, &bytes) {
+        Ok(()) => checked += 1,
+        Err(e) => failures.push(e),
+    }
+
     assert!(
         failures.is_empty(),
         "{} contract violation(s) across {checked} validated response(s):\n\n{}",

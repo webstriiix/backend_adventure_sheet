@@ -1418,7 +1418,7 @@ Remove an item from inventory.
 
 ### `PATCH /characters/{id}/death-saves`
 
-Update death save successes or failures.
+Update death save successes or failures. Both `successes` and `failures` are optional, but if provided must be between 0 and 3.
 
 **Path Parameters:**
 
@@ -1434,7 +1434,9 @@ Update death save successes or failures.
 }
 ```
 
-**Response:** `200 OK` — Updated character object.
+**Responses:**
+- `200 OK` — Updated character object.
+- `400 Bad Request` — Values outside 0..=3 range.
 
 ---
 
