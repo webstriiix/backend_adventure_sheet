@@ -36,8 +36,7 @@ pub struct SelectRaceLineage {
         (status = 200, description = "Race lineage selected and spells granted", body = crate::models::race_lineages::CharacterRaceLineage),
         (status = 400, description = "Invalid lineage selection or ability", body = ErrorResponse),
         (status = 401, description = "Unauthorized", body = ErrorResponse),
-        (status = 403, description = "Forbidden: character belongs to another user", body = ErrorResponse),
-        (status = 404, description = "Character not found", body = ErrorResponse),
+        (status = 404, description = "Character not found, or it belongs to another user", body = ErrorResponse),
         (status = 422, description = "Unprocessable: JSON deserialization failed"),
         (status = 500, description = "Internal server error", body = ErrorResponse)
     )
@@ -298,8 +297,7 @@ async fn grant_single_lineage_spell(
         (status = 200, description = "Get selected character race lineage", body = Option<crate::models::race_lineages::CharacterRaceLineageResponse>),
         (status = 400, description = "Bad request: malformed UUID", body = ErrorResponse),
         (status = 401, description = "Unauthorized", body = ErrorResponse),
-        (status = 403, description = "Forbidden: character belongs to another user", body = ErrorResponse),
-        (status = 404, description = "Character not found", body = ErrorResponse),
+        (status = 404, description = "Character not found, or it belongs to another user", body = ErrorResponse),
         (status = 500, description = "Internal server error", body = ErrorResponse)
     )
 )]

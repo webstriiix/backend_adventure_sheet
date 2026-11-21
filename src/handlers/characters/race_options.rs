@@ -38,7 +38,6 @@ pub struct CreateCharacterRaceOption {
         (status = 200, description = "Race option selection saved", body = crate::models::race_options::CharacterRaceOption),
         (status = 400, description = "Invalid choice count or mismatch", body = ErrorResponse),
         (status = 401, description = "Unauthorized", body = ErrorResponse),
-        (status = 403, description = "Forbidden: character belongs to another user", body = ErrorResponse),
         (status = 404, description = "Race option not found", body = ErrorResponse),
         (status = 422, description = "Unprocessable: JSON deserialization failed"),
         (status = 500, description = "Internal server error", body = ErrorResponse)
