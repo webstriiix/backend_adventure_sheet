@@ -1613,9 +1613,12 @@ Perform a long rest. Fully heals the character, resets all spell slots, resets f
 
 ---
 
-## Admin (No Auth)
+## Admin
 
-These endpoints have **no authentication**. Secure them in production.
+These endpoints require the admin token. Send it as `X-Admin-Token: <token>`
+(an `Authorization: Bearer <token>` header is also accepted). Without it both
+endpoints return `401`. The token is read from `ADMIN_TOKEN` in the server's
+`.env`.
 
 ### `POST /import`
 
@@ -1626,21 +1629,38 @@ Bulk import D&D data from a 5etools-format JSON file. Supports: classes, class f
 **Request Headers:**
 ```
 Content-Type: application/json
+X-Admin-Token: <admin token>
 ```
 
 **Response:** `200 OK` (empty body on success)
 
 **Notes:**
 - All inserts use upsert (`ON CONFLICT ... DO UPDATE`), safe to re-run.
-- Body size limit: **5 MB** (configured in main.rs).
-- Import order within a single file is handled automatically.
-- For multi-file imports, import in this order:
-  1. Class files (`class/*.json`)
-  2. Core data (`races.json`, `backgrounds.json`, `feats.json`, `optionalfeatures.json`)
-  3. Spell files (`spells/*.json`)
-  4. Item files (`items.json`, `items-base.json`)
-  5. Monster files (`bestiary/*.json`)
-  6. Homebrew files
+- Body size limit: **50 MB** on the admin routes (the global limit is 5 MB; see `src/routes/mod.rs`).
+- **Every importer runs on every call.** The request body is passed to the
+  feat, class, race, background, spell, item, monster and optional-feature
+  importers at once, and each one reads only the keys it recognises. A file
+  whose keys overlap game data is therefore unsafe to send: `class/foundry.json`
+  (`class`, `classFeature`, `subclass`, `subclassFeature`) and
+  `spells/foundry.json` (`spell`) would be ingested as real game data. Send
+  only pure data files.
+- There is **no transaction** around an import. A failure part-way through
+  leaves earlier work committed.
+- For multi-file imports, import in this order (this is what `import.sh` does):
+  1. Core data (`feats.json`, `races.json`, `backgrounds.json`)
+  2. Class files (`class/class-*.json`)
+  3. Spell files (`spells/spells-*.json`)
+  4. `optionalfeatures.json`
+  5. Item files (`items-base.json`, then `items.json`)
+  6. `spells/sources.json` via `POST /import/spell-classes` (last, see below)
+
+  Monster files (`bestiary/*.json`) are not imported; monster import is
+  deferred.
+
+**Bulk import script:** `./import.sh` at the repository root reads
+`ADMIN_TOKEN` and `PORT` from `.env`, sends the ordered list above with the
+`X-Admin-Token` header, and stops at the first failure. Run
+`./import.sh --dry-run` to print the plan without sending anything.
 
 ---
 
@@ -1650,10 +1670,18 @@ Import spell-to-class mappings from the `spells/sources.json` file. This populat
 
 **Request Body:** The raw JSON content of `spells/sources.json`.
 
+**Request Headers:**
+```
+Content-Type: application/json
+X-Admin-Token: <admin token>
+```
+
 **Response:** `200 OK` (empty body on success)
 
 **Notes:**
-- Must be called **after** spells and classes are already imported.
+- Must be called **after** spells and classes are already imported. Rows
+  referring to a spell or class that does not exist yet are skipped silently
+  (`Err(_) => continue`), so running this first leaves gaps with no error.
 - Processes both `class` and `classVariant` entries.
 - Uses `ON CONFLICT DO NOTHING`, safe to re-run.
 
