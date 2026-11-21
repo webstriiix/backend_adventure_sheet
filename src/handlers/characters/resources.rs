@@ -50,6 +50,21 @@ pub async fn update_death_saves(
     WithJsonRejection(Path(id)): WithJsonRejection<Path<Uuid>>,
     ValidatedJson(payload): ValidatedJson<UpdateDeathSaves>,
 ) -> Result<Json<Character>> {
+    if let Some(s) = payload.successes
+        && !(0..=3).contains(&s)
+    {
+        return Err(AppError::BadRequest(
+            "successes must be between 0 and 3".into(),
+        ));
+    }
+    if let Some(f) = payload.failures
+        && !(0..=3).contains(&f)
+    {
+        return Err(AppError::BadRequest(
+            "failures must be between 0 and 3".into(),
+        ));
+    }
+
     let updated = sqlx::query!(
         r#"
         UPDATE characters SET
