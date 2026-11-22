@@ -12,9 +12,9 @@ use crate::{
         backgrounds::Background,
         character::{
             AddClassRequest, AsiChoice, AsiChoiceRequest, Character, CharacterClassInfo,
-            CharacterHitDice, CharacterSpellSlot, ChoiceDetail, CreateCharacter, DecisionPoint,
-            ProgressionManifest, ShortRestRequest, UpdateCharacter, UpdateClassLevelRequest,
-            UpdateHitDice, UpdateSpellSlot,
+            CharacterHitDice, CharacterHitDiceResponse, CharacterSpellSlot, ChoiceDetail,
+            CreateCharacter, DecisionPoint, ProgressionManifest, ShortRestRequest,
+            UpdateCharacter, UpdateClassLevelRequest, UpdateHitDice, UpdateSpellSlot,
         },
         class::{
             Class, ClassDetail, ClassFeature, ClassResources, Subclass, SubclassFeature,
@@ -82,6 +82,7 @@ use utoipa::OpenApi;
             CharacterSpellSlot,
             UpdateSpellSlot,
             CharacterHitDice,
+            CharacterHitDiceResponse,
             UpdateHitDice,
             resources::UpdateResourceUses,
             resources::CharacterResourcePoolRow,
