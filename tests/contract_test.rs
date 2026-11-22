@@ -457,6 +457,7 @@ async fn build_cases(app: &TestApp, token: &str, fx: &Fixtures) -> Vec<Case> {
         ("get /characters/{id}/spell-slots", "spell-slots"),
         ("get /characters/{id}/spell-slots/{level}", "spell-slots/1"),
         ("get /characters/{id}/hit-dice", "hit-dice"),
+        ("get /characters/{id}/sheet", "sheet"),
         ("get /characters/{id}/asi-history", "asi-history"),
         ("get /characters/{id}/progression", "progression"),
         ("get /characters/{id}/available-feats", "available-feats"),

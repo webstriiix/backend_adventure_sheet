@@ -116,6 +116,7 @@ fn build_openapi_router(state: &AppState) -> OpenApiRouter<AppState> {
             characters::update_character,
             characters::delete_character
         ))
+        .routes(routes!(characters::get_character_sheet))
         // Character classes and leveling
         .routes(routes!(
             characters::list_character_classes,

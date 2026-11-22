@@ -4,7 +4,12 @@ use crate::error::WithJsonRejection;
 use crate::{
     db::AppState,
     error::{AppError, ErrorResponse, Result},
-    models::character::{Character, CreateCharacter, UpdateCharacter},
+    models::character::{
+        AbilityScoreInfo, ArmorClassSheet, Character, CharacterAbilitiesSheet,
+        CharacterSheetResponse, CreateCharacter, HitPointsSheet, SavingThrowSheet, SkillSheet,
+        SpellcastingSheet, UpdateCharacter,
+    },
+    rules,
 };
 use axum::{
     Json,
@@ -99,6 +104,329 @@ pub async fn get_character(
     .ok_or(AppError::NotFound("Character not found".into()))?;
 
     Ok(Json(character))
+}
+
+fn normalize_ability_name(name: &str) -> Option<&'static str> {
+    match name.trim().to_lowercase().as_str() {
+        "str" | "strength" => Some("str"),
+        "dex" | "dexterity" => Some("dex"),
+        "con" | "constitution" => Some("con"),
+        "int" | "intelligence" => Some("int"),
+        "wis" | "wisdom" => Some("wis"),
+        "cha" | "charisma" => Some("cha"),
+        _ => None,
+    }
+}
+
+// GET /characters/:id/sheet
+#[utoipa::path(
+    get,
+    path = "/characters/{id}/sheet",
+    tag = "characters",
+    summary = "Get full character sheet with derived statistics",
+    security(("bearerAuth" = [])),
+    params(
+        ("id" = Uuid, Path, description = "Character UUID")
+    ),
+    responses(
+        (status = 200, description = "Character sheet retrieved successfully", body = CharacterSheetResponse),
+        (status = 400, description = "Bad request: malformed UUID", body = ErrorResponse),
+        (status = 401, description = "Unauthorized", body = ErrorResponse),
+        (status = 404, description = "Character not found, or it belongs to another user", body = ErrorResponse),
+        (status = 500, description = "Internal server error", body = ErrorResponse)
+    )
+)]
+pub async fn get_character_sheet(
+    State(state): State<AppState>,
+    AuthUser(user_id): AuthUser,
+    WithJsonRejection(Path(id)): WithJsonRejection<Path<Uuid>>,
+) -> Result<Json<CharacterSheetResponse>> {
+    let character = sqlx::query!(
+        r#"
+        SELECT id, name, str, dex, con, int, wis, cha,
+               max_hp, current_hp, temp_hp
+        FROM characters
+        WHERE id = $1 AND user_id = $2
+        "#,
+        id,
+        user_id
+    )
+    .fetch_optional(&state.db)
+    .await?
+    .ok_or(AppError::NotFound("Character not found".into()))?;
+
+    let str_mod = rules::ability_modifier(character.str);
+    let dex_mod = rules::ability_modifier(character.dex);
+    let con_mod = rules::ability_modifier(character.con);
+    let int_mod = rules::ability_modifier(character.int);
+    let wis_mod = rules::ability_modifier(character.wis);
+    let cha_mod = rules::ability_modifier(character.cha);
+
+    let abilities = CharacterAbilitiesSheet {
+        str: AbilityScoreInfo {
+            score: character.str,
+            modifier: str_mod,
+        },
+        dex: AbilityScoreInfo {
+            score: character.dex,
+            modifier: dex_mod,
+        },
+        con: AbilityScoreInfo {
+            score: character.con,
+            modifier: con_mod,
+        },
+        int: AbilityScoreInfo {
+            score: character.int,
+            modifier: int_mod,
+        },
+        wis: AbilityScoreInfo {
+            score: character.wis,
+            modifier: wis_mod,
+        },
+        cha: AbilityScoreInfo {
+            score: character.cha,
+            modifier: cha_mod,
+        },
+    };
+
+    let initiative = dex_mod;
+
+    let hit_points = HitPointsSheet {
+        max: character.max_hp,
+        current: character.current_hp,
+        temp: character.temp_hp,
+    };
+
+    let class_rows = sqlx::query!(
+        r#"
+        SELECT cc.class_id, c.name AS class_name, cc.level, cc.is_primary,
+               c.spellcasting_ability, c.proficiency_saves
+        FROM character_classes cc
+        JOIN classes c ON c.id = cc.class_id
+        WHERE cc.character_id = $1
+        ORDER BY cc.is_primary DESC, c.name ASC
+        "#,
+        id
+    )
+    .fetch_all(&state.db)
+    .await?;
+
+    let total_level: i32 = class_rows.iter().map(|r| r.level).sum();
+    let pb = rules::proficiency_bonus(total_level);
+
+    let user_profs = sqlx::query!(
+        r#"
+        SELECT category, name, proficiency_type
+        FROM character_proficiencies
+        WHERE character_id = $1
+        "#,
+        id
+    )
+    .fetch_all(&state.db)
+    .await?;
+
+    let ability_mod_fn = |abil: &str| -> i32 {
+        match abil {
+            "str" => str_mod,
+            "dex" => dex_mod,
+            "con" => con_mod,
+            "int" => int_mod,
+            "wis" => wis_mod,
+            "cha" => cha_mod,
+            _ => 0,
+        }
+    };
+
+    let primary_class_saves: std::collections::HashSet<String> = class_rows
+        .iter()
+        .find(|r| r.is_primary)
+        .map(|r| {
+            r.proficiency_saves
+                .iter()
+                .filter_map(|s| normalize_ability_name(s).map(|s| s.to_string()))
+                .collect()
+        })
+        .unwrap_or_default();
+
+    let explicit_saves: std::collections::HashSet<String> = user_profs
+        .iter()
+        .filter(|p| p.category.eq_ignore_ascii_case("saving_throw"))
+        .filter_map(|p| normalize_ability_name(&p.name).map(|s| s.to_string()))
+        .collect();
+
+    let saving_throws = ["str", "dex", "con", "int", "wis", "cha"]
+        .into_iter()
+        .map(|abil| {
+            let is_prof = primary_class_saves.contains(abil) || explicit_saves.contains(abil);
+            let modif = rules::saving_throw_modifier(ability_mod_fn(abil), pb, is_prof);
+            SavingThrowSheet {
+                ability: abil.to_string(),
+                modifier: modif,
+                proficient: is_prof,
+            }
+        })
+        .collect();
+
+    const STANDARD_SKILLS: [(&str, &str); 18] = [
+        ("Acrobatics", "dex"),
+        ("Animal Handling", "wis"),
+        ("Arcana", "int"),
+        ("Athletics", "str"),
+        ("Deception", "cha"),
+        ("History", "int"),
+        ("Insight", "wis"),
+        ("Intimidation", "cha"),
+        ("Investigation", "int"),
+        ("Medicine", "wis"),
+        ("Nature", "int"),
+        ("Perception", "wis"),
+        ("Performance", "cha"),
+        ("Persuasion", "cha"),
+        ("Religion", "int"),
+        ("Sleight of Hand", "dex"),
+        ("Stealth", "dex"),
+        ("Survival", "wis"),
+    ];
+
+    let skill_map: std::collections::HashMap<String, String> = user_profs
+        .iter()
+        .filter(|p| p.category.eq_ignore_ascii_case("skill"))
+        .map(|p| {
+            (
+                p.name.trim().to_lowercase(),
+                p.proficiency_type.trim().to_lowercase(),
+            )
+        })
+        .collect();
+
+    let skills: Vec<SkillSheet> = STANDARD_SKILLS
+        .iter()
+        .map(|&(name, abil)| {
+            let prof_type = skill_map.get(&name.to_lowercase());
+            let proficient = prof_type.is_some();
+            let expertise = prof_type.is_some_and(|pt| pt == "expertise");
+            let modif = rules::skill_modifier(ability_mod_fn(abil), pb, proficient, expertise);
+            SkillSheet {
+                skill: name.to_string(),
+                ability: abil.to_string(),
+                modifier: modif,
+                proficient,
+                expertise,
+            }
+        })
+        .collect();
+
+    let perception_mod = skills
+        .iter()
+        .find(|s| s.skill == "Perception")
+        .map(|s| s.modifier)
+        .unwrap_or(wis_mod);
+    let passive_perception = 10 + perception_mod;
+
+    let mut spellcasting = Vec::new();
+    for c in &class_rows {
+        if let Some(ref abil_raw) = c.spellcasting_ability {
+            let abil_norm = normalize_ability_name(abil_raw).unwrap_or(abil_raw.as_str());
+            let cast_mod = ability_mod_fn(abil_norm);
+            let save_dc = rules::spell_save_dc(pb, cast_mod);
+            let attack_bonus = rules::spell_attack_bonus(pb, cast_mod);
+            spellcasting.push(SpellcastingSheet {
+                class_id: c.class_id,
+                class_name: c.class_name.clone(),
+                ability: abil_norm.to_string(),
+                save_dc,
+                attack_bonus,
+            });
+        }
+    }
+
+    let equipped_items = sqlx::query!(
+        r#"
+        SELECT i.id, i.name, i.type, i.armor_class
+        FROM character_inventory ci
+        JOIN items i ON i.id = ci.item_id
+        WHERE ci.character_id = $1 AND ci.is_equipped = true
+        "#,
+        id
+    )
+    .fetch_all(&state.db)
+    .await?;
+
+    let mut shield_bonus = 0;
+    let mut has_shield = false;
+
+    struct EquippedArmorCandidate {
+        name: String,
+        category: rules::ArmorCategory,
+        base_ac: i32,
+        effective_ac: i32,
+    }
+
+    let mut armor_candidates: Vec<EquippedArmorCandidate> = Vec::new();
+
+    for item in &equipped_items {
+        let item_type = item.r#type.as_deref().unwrap_or("");
+        if rules::is_shield(item_type) {
+            has_shield = true;
+            let bonus = item.armor_class.unwrap_or(2);
+            if bonus > shield_bonus {
+                shield_bonus = bonus;
+            }
+        } else if let (Some(category), Some(base_ac)) =
+            (rules::parse_armor_category(item_type), item.armor_class)
+        {
+            let (eff_ac, _) =
+                rules::calculate_armor_class(Some(category), Some(base_ac), 0, dex_mod);
+            armor_candidates.push(EquippedArmorCandidate {
+                name: item.name.clone(),
+                category,
+                base_ac,
+                effective_ac: eff_ac,
+            });
+        }
+    }
+
+    armor_candidates.sort_by(|a, b| {
+        b.effective_ac
+            .cmp(&a.effective_ac)
+            .then_with(|| b.base_ac.cmp(&a.base_ac))
+            .then_with(|| a.name.cmp(&b.name))
+    });
+
+    let (final_ac, source, armor_name) = if let Some(best) = armor_candidates.first() {
+        let (val, src) = rules::calculate_armor_class(
+            Some(best.category),
+            Some(best.base_ac),
+            shield_bonus,
+            dex_mod,
+        );
+        (val, src.to_string(), Some(best.name.clone()))
+    } else {
+        let (val, src) = rules::calculate_armor_class(None, None, shield_bonus, dex_mod);
+        (val, src.to_string(), None)
+    };
+
+    let armor_class = ArmorClassSheet {
+        value: final_ac,
+        source,
+        armor: armor_name,
+        shield: has_shield,
+    };
+
+    Ok(Json(CharacterSheetResponse {
+        character_id: character.id,
+        name: character.name,
+        total_level,
+        proficiency_bonus: pb,
+        abilities,
+        initiative,
+        armor_class,
+        hit_points,
+        saving_throws,
+        skills,
+        passive_perception,
+        spellcasting,
+    }))
 }
 
 // POST /characters

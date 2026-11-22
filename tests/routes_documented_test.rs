@@ -14,6 +14,7 @@ fn test_api_documentation_matches_routes() {
         ("POST", "/login"),
         ("GET", "/characters"),
         ("POST", "/characters"),
+        ("GET", "/characters/{id}/sheet"),
         ("GET", "/characters/{id}/progression"),
         ("GET", "/characters/{id}/asi-history"),
         ("GET", "/characters/{id}/proficiencies"),
@@ -116,8 +117,8 @@ async fn test_openapi_operation_count_matches_audit() {
     let operations = spec_operations();
     assert_eq!(
         operations.len(),
-        60,
-        "expected 60 documented operations, got {}. Operations: {:#?}",
+        61,
+        "expected 61 documented operations, got {}. Operations: {:#?}",
         operations.len(),
         operations
     );

@@ -783,6 +783,92 @@ Get a single character by UUID.
 
 ---
 
+### `GET /characters/{id}/sheet`
+
+Get full character sheet with all derived statistics calculated in accordance with D&D 2024 (XPHB) rules.
+
+**Path Parameters:**
+
+| Param | Type | Description |
+|---|---|---|
+| `id` | UUID | Character ID |
+
+**Response:** `200 OK`
+
+```json
+{
+  "character_id": "a0eebc99-9c0b-4ef8-bb6d-6bb9bd380a11",
+  "name": "Thorin Oakenshield",
+  "total_level": 3,
+  "proficiency_bonus": 2,
+  "abilities": {
+    "str": { "score": 16, "modifier": 3 },
+    "dex": { "score": 14, "modifier": 2 },
+    "con": { "score": 14, "modifier": 2 },
+    "int": { "score": 16, "modifier": 3 },
+    "wis": { "score": 12, "modifier": 1 },
+    "cha": { "score": 8, "modifier": -1 }
+  },
+  "initiative": 2,
+  "armor_class": {
+    "value": 12,
+    "source": "unarmored",
+    "armor": null,
+    "shield": false
+  },
+  "hit_points": {
+    "max": 20,
+    "current": 20,
+    "temp": 0
+  },
+  "saving_throws": [
+    { "ability": "str", "modifier": 3, "proficient": false },
+    { "ability": "dex", "modifier": 2, "proficient": false },
+    { "ability": "con", "modifier": 2, "proficient": false },
+    { "ability": "int", "modifier": 5, "proficient": true },
+    { "ability": "wis", "modifier": 3, "proficient": true },
+    { "ability": "cha", "modifier": -1, "proficient": false }
+  ],
+  "skills": [
+    { "skill": "Acrobatics", "ability": "dex", "modifier": 2, "proficient": false, "expertise": false },
+    { "skill": "Animal Handling", "ability": "wis", "modifier": 1, "proficient": false, "expertise": false },
+    { "skill": "Arcana", "ability": "int", "modifier": 5, "proficient": true, "expertise": false },
+    { "skill": "Athletics", "ability": "str", "modifier": 3, "proficient": false, "expertise": false },
+    { "skill": "Deception", "ability": "cha", "modifier": -1, "proficient": false, "expertise": false },
+    { "skill": "History", "ability": "int", "modifier": 5, "proficient": true, "expertise": false },
+    { "skill": "Insight", "ability": "wis", "modifier": 1, "proficient": false, "expertise": false },
+    { "skill": "Intimidation", "ability": "cha", "modifier": -1, "proficient": false, "expertise": false },
+    { "skill": "Investigation", "ability": "int", "modifier": 3, "proficient": false, "expertise": false },
+    { "skill": "Medicine", "ability": "wis", "modifier": 1, "proficient": false, "expertise": false },
+    { "skill": "Nature", "ability": "int", "modifier": 3, "proficient": false, "expertise": false },
+    { "skill": "Perception", "ability": "wis", "modifier": 1, "proficient": false, "expertise": false },
+    { "skill": "Performance", "ability": "cha", "modifier": -1, "proficient": false, "expertise": false },
+    { "skill": "Persuasion", "ability": "cha", "modifier": -1, "proficient": false, "expertise": false },
+    { "skill": "Religion", "ability": "int", "modifier": 3, "proficient": false, "expertise": false },
+    { "skill": "Sleight of Hand", "ability": "dex", "modifier": 2, "proficient": false, "expertise": false },
+    { "skill": "Stealth", "ability": "dex", "modifier": 6, "proficient": true, "expertise": true },
+    { "skill": "Survival", "ability": "wis", "modifier": 1, "proficient": false, "expertise": false }
+  ],
+  "passive_perception": 11,
+  "spellcasting": [
+    {
+      "class_id": 1,
+      "class_name": "Wizard",
+      "ability": "int",
+      "save_dc": 13,
+      "attack_bonus": 5
+    }
+  ]
+}
+```
+
+**Errors:**
+- `400` — Malformed UUID
+- `401` — Unauthorized
+- `404` — Character not found or not owned by user
+
+---
+
 ### `PUT /characters/{id}`
 
 Update a character.
