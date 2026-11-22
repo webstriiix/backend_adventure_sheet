@@ -153,7 +153,10 @@ fn build_openapi_router(state: &AppState) -> OpenApiRouter<AppState> {
             characters::get_spell_slot,
             characters::update_spell_slots
         ))
-        .routes(routes!(characters::update_hit_dice))
+        .routes(routes!(
+            characters::get_hit_dice,
+            characters::update_hit_dice
+        ))
         .routes(routes!(characters::update_feature_uses))
         // Generic dynamically-named resources
         .routes(routes!(characters::update_resource_uses))
