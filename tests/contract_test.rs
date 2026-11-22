@@ -571,7 +571,9 @@ async fn build_cases(app: &TestApp, token: &str, fx: &Fixtures) -> Vec<Case> {
         (
             "patch /characters/{id}/hit-dice/{size}",
             Method::PATCH,
-            "hit-dice/8".to_string(),
+            // `setup_fixtures` seeds a class with hit_die = 10, so d10 is the only
+            // die size the fixture character owns; PATCH validates ownership.
+            "hit-dice/10".to_string(),
             Some(r#"{"expended":1}"#.to_string()),
             404,
         ),
