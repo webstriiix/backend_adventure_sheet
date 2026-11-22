@@ -1617,7 +1617,7 @@ Update the remaining uses for a generic dynamic resource pool (e.g., class featu
 
 ### `POST /characters/{id}/short-rest`
 
-Perform a short rest, optionally spending hit dice to heal. Resets features that recharge on a short rest.
+Perform a short rest: optionally spend hit dice, optionally heal, and refresh features that recharge on a short rest. Hit dice spent are recorded in `character_hit_dice`; healing is clamped to `max_hp`.
 
 **Path Parameters:**
 
@@ -1628,14 +1628,51 @@ Perform a short rest, optionally spending hit dice to heal. Resets features that
 **Request Body:**
 ```json
 {
-  "hit_dice_spent": {
-    "8": 1,
-    "10": 0
+  "healing": "rolls",
+  "hit_dice": [
+    { "die_size": 6, "count": 2, "rolls": [4, 3] }
+  ]
+}
+```
+
+| Field | Type | Required | Description |
+|---|---|---|---|
+| `healing` | string | yes | `none` (spend dice, no HP regained), `auto` (server rolls the dice) or `rolls` (client supplies `rolls`) |
+| `hit_dice` | array | no | Dice to spend; omitted or empty means no dice spent |
+| `hit_dice[].die_size` | integer | yes | Die size the character owns (d6/d8/d10/d12) |
+| `hit_dice[].count` | integer | yes | Number of dice of that size, must be >= 1 and <= remaining |
+| `hit_dice[].rolls` | integer[] | conditional | Required when `healing` is `rolls`; length must equal `count`, each value in `1..=die_size`. Must be omitted for `none` and `auto` |
+
+Healing per die follows XPHB (hit point maximum rules): `max(0, roll + CON modifier)`.
+
+**Response:** `200 OK`
+```json
+{
+  "character": { "id": "…", "current_hp": 16, "max_hp": 20, "…": "…" },
+  "healing": {
+    "total": 11,
+    "dice": [
+      { "die_size": 6, "roll": 4, "con_modifier": 2, "healed": 6 },
+      { "die_size": 6, "roll": 3, "con_modifier": 2, "healed": 5 }
+    ]
+  },
+  "hit_dice": {
+    "con_modifier": 2,
+    "dice": [{ "die_size": 6, "total": 3, "expended": 2, "remaining": 1 }]
   }
 }
 ```
 
-**Response:** `200 OK` — Updated character object.
+| Status | Description |
+|---|---|
+| `200 OK` | Short rest applied |
+| `400 Bad Request` | Validation failure: unknown die size, `count` above remaining, `count` < 1, duplicate `die_size`, `rolls` missing/mismatched/out of range |
+| `401 Unauthorized` | Missing or invalid bearer token |
+| `404 Not Found` | Character not found, or it belongs to another user |
+| `422 Unprocessable Entity` | JSON body failed validation |
+| `500 Internal Server Error` | Database error |
+
+On any `400` the request is rejected before the transaction commits, so hit dice, HP and feature uses are left unchanged.
 
 ---
 
