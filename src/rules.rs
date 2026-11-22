@@ -1,3 +1,4 @@
+use rand::RngCore;
 use std::collections::BTreeMap;
 
 /// Calculates ability modifier according to D&D 2024 (XPHB) rules:
@@ -21,6 +22,12 @@ pub struct HitDieEntry {
 
 /// Pure function to calculate total hit dice per die size from a list of `(hit_die, level)`.
 /// Sums levels for duplicate die sizes. Returns a sorted map by `die_size`.
+/// Roll a die with given size (1..=die_size) using the provided RNG.
+pub fn roll_die<R: RngCore>(rng: &mut R, die_size: i32) -> i32 {
+    let range = die_size as u64;
+    (rng.next_u64() % range) as i32 + 1
+}
+
 pub fn calculate_hit_dice_totals(class_levels: &[(i32, i32)]) -> BTreeMap<i32, i32> {
     let mut totals = BTreeMap::new();
     for &(die_size, level) in class_levels {
