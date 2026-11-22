@@ -207,9 +207,48 @@ pub struct UpdateHitDice {
     pub expended: i32,
 }
 
-#[derive(Debug, Deserialize, utoipa::ToSchema)]
+#[derive(Debug, Clone, Serialize, Deserialize, utoipa::ToSchema)]
+#[serde(rename_all = "lowercase")]
+pub enum ShortRestHealingMode {
+    None,
+    Rolls,
+    Auto,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, utoipa::ToSchema)]
+pub struct ShortRestHitDieRequest {
+    pub die_size: i32,
+    pub count: i32,
+    #[serde(default)]
+    pub rolls: Option<Vec<i32>>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, utoipa::ToSchema)]
 pub struct ShortRestRequest {
-    pub hit_dice_spent: std::collections::HashMap<i32, i32>, // mapping die_size to amount spent
+    pub healing: ShortRestHealingMode,
+    #[serde(default)]
+    pub hit_dice: Option<Vec<ShortRestHitDieRequest>>,
+}
+
+#[derive(Debug, Serialize, Deserialize, utoipa::ToSchema)]
+pub struct ShortRestDieHealing {
+    pub die_size: i32,
+    pub roll: i32,
+    pub con_modifier: i32,
+    pub healed: i32,
+}
+
+#[derive(Debug, Serialize, Deserialize, utoipa::ToSchema)]
+pub struct ShortRestHealingBreakdown {
+    pub total: i32,
+    pub dice: Vec<ShortRestDieHealing>,
+}
+
+#[derive(Debug, Serialize, Deserialize, utoipa::ToSchema)]
+pub struct ShortRestResponse {
+    pub character: Character,
+    pub healing: ShortRestHealingBreakdown,
+    pub hit_dice: CharacterHitDiceResponse,
 }
 
 #[derive(Debug, Serialize, Deserialize, sqlx::FromRow, utoipa::ToSchema)]

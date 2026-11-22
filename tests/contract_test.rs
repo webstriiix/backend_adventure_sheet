@@ -593,7 +593,7 @@ async fn build_cases(app: &TestApp, token: &str, fx: &Fixtures) -> Vec<Case> {
             "post /characters/{id}/short-rest",
             Method::POST,
             "short-rest".to_string(),
-            Some(r#"{"hit_dice_spent":{}}"#.to_string()),
+            Some(r#"{"healing":"none","hit_dice":[]}"#.to_string()),
             404,
         ),
         (

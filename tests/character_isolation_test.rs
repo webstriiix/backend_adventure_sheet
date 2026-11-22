@@ -61,7 +61,7 @@ const PAYLOADS: &[(&str, &str)] = &[
     ),
     (
         "post /characters/{id}/short-rest",
-        r#"{"hit_dice_spent":{}}"#,
+        r#"{"healing":"none","hit_dice":[]}"#,
     ),
     (
         "post /characters/{id}/asi-choice",
