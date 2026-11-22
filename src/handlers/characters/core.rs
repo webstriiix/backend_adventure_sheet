@@ -413,6 +413,21 @@ pub async fn update_character(
         return Err(AppError::BadRequest("temp_hp cannot be negative".into()));
     }
 
+    for (label, score) in [
+        ("str", payload.str),
+        ("dex", payload.dex),
+        ("con", payload.con),
+        ("int", payload.int),
+        ("wis", payload.wis),
+        ("cha", payload.cha),
+    ] {
+        if !(1..=30).contains(&score) {
+            return Err(AppError::BadRequest(format!(
+                "{label} must be between 1 and 30"
+            )));
+        }
+    }
+
     let clamped_current_hp = payload.current_hp.clamp(0, payload.max_hp);
 
     let updated = sqlx::query!(
