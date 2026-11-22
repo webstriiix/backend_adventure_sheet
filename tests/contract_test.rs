@@ -861,6 +861,38 @@ async fn test_contract_success_and_error_responses_match_spec(pool: PgPool) {
         Err(e) => failures.push(e),
     }
 
+    // Also test 400 Bad Request on long-rest when character has 0 HP
+    let cid_uuid: uuid::Uuid = fx.cid.parse().unwrap();
+    sqlx::query!(
+        "UPDATE characters SET current_hp = 0 WHERE id = $1",
+        cid_uuid
+    )
+    .execute(&app.pool)
+    .await
+    .unwrap();
+
+    let long_rest_0hp_req = build_request(
+        &Method::POST,
+        &format!("/characters/{}/long-rest", fx.cid),
+        None,
+        Some(&token),
+        false,
+    );
+    let resp = app
+        .router
+        .clone()
+        .oneshot(long_rest_0hp_req)
+        .await
+        .expect("router call");
+    assert_eq!(resp.status(), StatusCode::BAD_REQUEST);
+    let bytes = axum::body::to_bytes(resp.into_body(), 64 * 1024)
+        .await
+        .expect("read body");
+    match validate_response(&openapi, "post /characters/{id}/long-rest", 400, &bytes) {
+        Ok(()) => checked += 1,
+        Err(e) => failures.push(e),
+    }
+
     assert!(
         failures.is_empty(),
         "{} contract violation(s) across {checked} validated response(s):\n\n{}",
