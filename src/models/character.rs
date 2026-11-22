@@ -145,6 +145,78 @@ pub struct CharacterHitDiceResponse {
     pub dice: Vec<HitDieEntry>,
 }
 
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, utoipa::ToSchema)]
+pub struct AbilityScoreInfo {
+    pub score: i32,
+    pub modifier: i32,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, utoipa::ToSchema)]
+pub struct CharacterAbilitiesSheet {
+    pub str: AbilityScoreInfo,
+    pub dex: AbilityScoreInfo,
+    pub con: AbilityScoreInfo,
+    pub int: AbilityScoreInfo,
+    pub wis: AbilityScoreInfo,
+    pub cha: AbilityScoreInfo,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, utoipa::ToSchema)]
+pub struct ArmorClassSheet {
+    pub value: i32,
+    pub source: String,
+    pub armor: Option<String>,
+    pub shield: bool,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, utoipa::ToSchema)]
+pub struct HitPointsSheet {
+    pub max: i32,
+    pub current: i32,
+    pub temp: i32,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, utoipa::ToSchema)]
+pub struct SavingThrowSheet {
+    pub ability: String,
+    pub modifier: i32,
+    pub proficient: bool,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, utoipa::ToSchema)]
+pub struct SkillSheet {
+    pub skill: String,
+    pub ability: String,
+    pub modifier: i32,
+    pub proficient: bool,
+    pub expertise: bool,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, utoipa::ToSchema)]
+pub struct SpellcastingSheet {
+    pub class_id: i32,
+    pub class_name: String,
+    pub ability: String,
+    pub save_dc: i32,
+    pub attack_bonus: i32,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, utoipa::ToSchema)]
+pub struct CharacterSheetResponse {
+    pub character_id: Uuid,
+    pub name: String,
+    pub total_level: i32,
+    pub proficiency_bonus: i32,
+    pub abilities: CharacterAbilitiesSheet,
+    pub initiative: i32,
+    pub armor_class: ArmorClassSheet,
+    pub hit_points: HitPointsSheet,
+    pub saving_throws: Vec<SavingThrowSheet>,
+    pub skills: Vec<SkillSheet>,
+    pub passive_perception: i32,
+    pub spellcasting: Vec<SpellcastingSheet>,
+}
+
 #[derive(Debug, Deserialize, utoipa::ToSchema)]
 pub struct CreateCharacter {
     pub name: String,
