@@ -1,13 +1,13 @@
 use adventure_sheets::models::character::Character;
 use axum::{
-    body::{to_bytes, Body},
+    body::{Body, to_bytes},
     http::{Request, StatusCode},
 };
 use sqlx::PgPool;
 use tower::ServiceExt;
 
 mod common;
-use common::{create_test_user, seed_source, TestApp, TEST_JWT_SECRET};
+use common::{TEST_JWT_SECRET, TestApp, create_test_user, seed_source};
 
 async fn post_json(
     app: &TestApp,
@@ -83,15 +83,25 @@ async fn test_create_character_class_validation_and_hp_calculation(pool: PgPool)
         Some(&token),
     )
     .await;
-    assert_eq!(status, StatusCode::NOT_FOUND, "Nonexistent class must be 404: {resp}");
-    assert!(resp.contains("Class not found"), "Error message should say 'Class not found': {resp}");
+    assert_eq!(
+        status,
+        StatusCode::NOT_FOUND,
+        "Nonexistent class must be 404: {resp}"
+    );
+    assert!(
+        resp.contains("Class not found"),
+        "Error message should say 'Class not found': {resp}"
+    );
 
     let count: i64 = sqlx::query_scalar!("SELECT COUNT(*) FROM characters")
         .fetch_one(&app.pool)
         .await
         .unwrap()
         .unwrap_or(0);
-    assert_eq!(count, 0, "No character row should remain after failed class check");
+    assert_eq!(
+        count, 0,
+        "No character row should remain after failed class check"
+    );
 
     // 2. Wizard d6 with CON 14 (+2 modifier): max_hp should be 6 + 2 = 8, ignoring client max_hp: 999
     let wizard_con14_payload = serde_json::json!({
@@ -115,7 +125,10 @@ async fn test_create_character_class_validation_and_hp_calculation(pool: PgPool)
     .await;
     assert_eq!(status, StatusCode::OK, "Creation should succeed: {resp}");
     let char_con14: Character = serde_json::from_str(&resp).expect("Valid Character JSON");
-    assert_eq!(char_con14.max_hp, 8, "Wizard d6 + CON 14 (+2) must have max_hp 8 (client 999 ignored)");
+    assert_eq!(
+        char_con14.max_hp, 8,
+        "Wizard d6 + CON 14 (+2) must have max_hp 8 (client 999 ignored)"
+    );
     assert_eq!(char_con14.current_hp, 8, "current_hp must equal max_hp");
 
     // 3. Wizard d6 with CON 9 (-1 modifier): max_hp should be 6 + (-1) = 5
@@ -140,7 +153,10 @@ async fn test_create_character_class_validation_and_hp_calculation(pool: PgPool)
     .await;
     assert_eq!(status, StatusCode::OK, "Creation should succeed: {resp}");
     let char_con9: Character = serde_json::from_str(&resp).expect("Valid Character JSON");
-    assert_eq!(char_con9.max_hp, 5, "Wizard d6 + CON 9 (-1) must have max_hp 5");
+    assert_eq!(
+        char_con9.max_hp, 5,
+        "Wizard d6 + CON 9 (-1) must have max_hp 5"
+    );
     assert_eq!(char_con9.current_hp, 5, "current_hp must equal max_hp");
 
     // 4. Client omits max_hp: should still work (max_hp is optional/ignored)
@@ -162,8 +178,15 @@ async fn test_create_character_class_validation_and_hp_calculation(pool: PgPool)
         Some(&token),
     )
     .await;
-    assert_eq!(status, StatusCode::OK, "Creation without max_hp should succeed: {resp}");
+    assert_eq!(
+        status,
+        StatusCode::OK,
+        "Creation without max_hp should succeed: {resp}"
+    );
     let char_no_maxhp: Character = serde_json::from_str(&resp).expect("Valid Character JSON");
-    assert_eq!(char_no_maxhp.max_hp, 6, "Wizard d6 + CON 10 (+0) must have max_hp 6");
+    assert_eq!(
+        char_no_maxhp.max_hp, 6,
+        "Wizard d6 + CON 10 (+0) must have max_hp 6"
+    );
     assert_eq!(char_no_maxhp.current_hp, 6);
 }
