@@ -15,6 +15,7 @@ dependencies = [
  "http-body-util",
  "jsonschema",
  "jsonwebtoken",
+ "rand",
  "serde",
  "serde_json",
  "sqlx",
