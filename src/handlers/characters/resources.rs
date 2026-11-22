@@ -5,7 +5,8 @@ use crate::{
     db::AppState,
     error::{AppError, ErrorResponse, Result},
     models::character::{
-        Character, CharacterHitDice, CharacterSpellSlot, UpdateHitDice, UpdateSpellSlot,
+        Character, CharacterHitDice, CharacterHitDiceResponse, CharacterSpellSlot, UpdateHitDice,
+        UpdateSpellSlot,
     },
 };
 use axum::{
@@ -238,6 +239,46 @@ pub async fn update_spell_slots(
     .await?;
 
     Ok(Json(row))
+}
+
+// GET /characters/:id/hit-dice
+#[utoipa::path(
+    get,
+    path = "/characters/{id}/hit-dice",
+    tag = "characters",
+    summary = "Get character hit dice breakdown and Constitution modifier",
+    security(("bearerAuth" = [])),
+    params(
+        ("id" = Uuid, Path, description = "Character UUID")
+    ),
+    responses(
+        (status = 200, description = "Character hit dice information", body = CharacterHitDiceResponse),
+        (status = 400, description = "Bad request: malformed UUID", body = ErrorResponse),
+        (status = 401, description = "Unauthorized", body = ErrorResponse),
+        (status = 404, description = "Character not found, or it belongs to another user", body = ErrorResponse),
+        (status = 500, description = "Internal server error", body = ErrorResponse)
+    )
+)]
+pub async fn get_hit_dice(
+    State(state): State<AppState>,
+    AuthUser(user_id): AuthUser,
+    WithJsonRejection(Path(character_id)): WithJsonRejection<Path<Uuid>>,
+) -> Result<Json<CharacterHitDiceResponse>> {
+    verify_character_ownership(&state.db, character_id, user_id).await?;
+
+    let con_score = sqlx::query_scalar!(
+        "SELECT con FROM characters WHERE id = $1 AND user_id = $2",
+        character_id,
+        user_id
+    )
+    .fetch_optional(&state.db)
+    .await?
+    .ok_or_else(|| AppError::NotFound("Character not found or access denied".into()))?;
+
+    let con_modifier = crate::rules::ability_modifier(con_score);
+    let dice = crate::rules::fetch_character_hit_dice(&state.db, character_id).await?;
+
+    Ok(Json(CharacterHitDiceResponse { con_modifier, dice }))
 }
 
 // PATCH /characters/:id/hit-dice/:size

@@ -1509,6 +1509,33 @@ Update expended spell slots for a specific spell level.
 
 ---
 
+### `GET /characters/{id}/hit-dice`
+
+Get character hit dice breakdown (total, expended, remaining) and Constitution modifier.
+
+**Path Parameters:**
+
+| Param | Type | Description |
+|---|---|---|
+| `id` | UUID | Character ID |
+
+**Response:** `200 OK`
+```json
+{
+  "con_modifier": 2,
+  "dice": [
+    {
+      "die_size": 6,
+      "total": 3,
+      "expended": 1,
+      "remaining": 2
+    }
+  ]
+}
+```
+
+---
+
 ### `PATCH /characters/{id}/hit-dice/{size}`
 
 Update expended hit dice for a specific die size.

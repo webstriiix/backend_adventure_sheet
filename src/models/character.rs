@@ -1,3 +1,4 @@
+use crate::rules::HitDieEntry;
 use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
@@ -136,6 +137,12 @@ pub struct CharacterHitDice {
     pub character_id: Uuid,
     pub die_size: i32,
     pub expended: i32,
+}
+
+#[derive(Debug, Serialize, Deserialize, utoipa::ToSchema)]
+pub struct CharacterHitDiceResponse {
+    pub con_modifier: i32,
+    pub dice: Vec<HitDieEntry>,
 }
 
 #[derive(Debug, Deserialize, utoipa::ToSchema)]
