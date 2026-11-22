@@ -1,6 +1,6 @@
 use adventure_sheets::models::character::Character;
 use axum::{
-    body::{to_bytes, Body},
+    body::{Body, to_bytes},
     http::{Request, StatusCode},
 };
 use sqlx::PgPool;
@@ -8,16 +8,10 @@ use tower::ServiceExt;
 use uuid::Uuid;
 
 mod common;
-use common::{create_test_user, seed_class, seed_source, TestApp, TEST_JWT_SECRET};
+use common::{TEST_JWT_SECRET, TestApp, create_test_user, seed_class, seed_source};
 
-async fn post_empty(
-    app: &TestApp,
-    uri: &str,
-    token: Option<&str>,
-) -> (StatusCode, String) {
-    let mut builder = Request::builder()
-        .method("POST")
-        .uri(uri);
+async fn post_empty(app: &TestApp, uri: &str, token: Option<&str>) -> (StatusCode, String) {
+    let mut builder = Request::builder().method("POST").uri(uri);
 
     if let Some(tok) = token {
         builder = builder.header("authorization", format!("Bearer {tok}"));
@@ -114,8 +108,14 @@ async fn test_long_rest_requires_at_least_1_hp(pool: PgPool) {
     .unwrap();
 
     assert_eq!(char_after.current_hp, 0, "current_hp must remain 0");
-    assert_eq!(char_after.death_saves_successes, 1, "death saves successes must be unchanged");
-    assert_eq!(char_after.death_saves_failures, 2, "death saves failures must be unchanged");
+    assert_eq!(
+        char_after.death_saves_successes, 1,
+        "death saves successes must be unchanged"
+    );
+    assert_eq!(
+        char_after.death_saves_failures, 2,
+        "death saves failures must be unchanged"
+    );
 
     let hd_after = sqlx::query!(
         "SELECT expended FROM character_hit_dice WHERE character_id = $1",
@@ -142,9 +142,16 @@ async fn test_long_rest_requires_at_least_1_hp(pool: PgPool) {
     )
     .await;
 
-    assert_eq!(status_ok, StatusCode::OK, "Long rest on 1 HP must return 200: {resp_ok}");
+    assert_eq!(
+        status_ok,
+        StatusCode::OK,
+        "Long rest on 1 HP must return 200: {resp_ok}"
+    );
     let char_rested: Character = serde_json::from_str(&resp_ok).expect("Valid Character JSON");
-    assert_eq!(char_rested.current_hp, 20, "HP must be restored to max_hp (20)");
+    assert_eq!(
+        char_rested.current_hp, 20,
+        "HP must be restored to max_hp (20)"
+    );
     assert_eq!(char_rested.death_saves_successes, 0);
     assert_eq!(char_rested.death_saves_failures, 0);
 

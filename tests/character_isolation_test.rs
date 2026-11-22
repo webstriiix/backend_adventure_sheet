@@ -132,7 +132,9 @@ fn dummy_state() -> AppState {
     AppState { db: pool, config }
 }
 
-fn character_scoped_endpoints(char_id: &str) -> Vec<(String, Method, String, Option<&'static str>)> {
+fn character_scoped_endpoints(
+    char_id: &str,
+) -> Vec<(String, Method, String, Option<&'static str>)> {
     let spec = app_openapi(&dummy_state());
     let mut endpoints = Vec::new();
 
@@ -205,7 +207,9 @@ async fn test_user_b_cannot_access_user_a_character_endpoints(pool: PgPool) {
         let resp = app.router.clone().oneshot(req).await.unwrap();
 
         let status = resp.status();
-        let bytes = axum::body::to_bytes(resp.into_body(), 64 * 1024).await.unwrap();
+        let bytes = axum::body::to_bytes(resp.into_body(), 64 * 1024)
+            .await
+            .unwrap();
 
         if status != StatusCode::NOT_FOUND {
             failures.push(format!(
