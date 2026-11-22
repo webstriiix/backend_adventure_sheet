@@ -9,6 +9,94 @@ use serde_json::{Value, json};
 use tower::ServiceExt;
 
 #[sqlx::test]
+async fn test_patch_hit_dice_validation(pool: sqlx::PgPool) {
+    let app = TestApp::new(pool.clone());
+    let (user_id, token) = create_test_user(&pool, "patch_user", TEST_JWT_SECRET).await;
+    let cid = create_test_character(&pool, user_id, "PatchHero").await;
+
+    let src_id = sqlx::query_scalar!(
+        "INSERT INTO sources (slug, full_name) VALUES ('PATCH_SRC', 'Patch Source') RETURNING id"
+    )
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+
+    let wizard_class_id = sqlx::query_scalar!(
+        "INSERT INTO classes (name, source_id, hit_die) VALUES ('PatchWizard', $1, 6) RETURNING id",
+        src_id
+    )
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+
+    sqlx::query!(
+        "INSERT INTO character_classes (character_id, class_id, level, is_primary) VALUES ($1, $2, 3, true)",
+        cid,
+        wizard_class_id
+    )
+    .execute(&pool)
+    .await
+    .unwrap();
+
+    let patch = |size: i32, body: &'static str, token: String| {
+        let uri = format!("/characters/{cid}/hit-dice/{size}");
+        Request::builder()
+            .method("PATCH")
+            .uri(uri)
+            .header("authorization", bearer(&token))
+            .header("content-type", "application/json")
+            .body(Body::from(body))
+            .unwrap()
+    };
+
+    // Die size the character does not own -> 400
+    let resp = app
+        .router
+        .clone()
+        .oneshot(patch(12, r#"{"expended":1}"#, token.clone()))
+        .await
+        .unwrap();
+    assert_eq!(resp.status(), StatusCode::BAD_REQUEST);
+
+    // Expended above the total for that size (3 d6) -> 400
+    let resp = app
+        .router
+        .clone()
+        .oneshot(patch(6, r#"{"expended":4}"#, token.clone()))
+        .await
+        .unwrap();
+    assert_eq!(resp.status(), StatusCode::BAD_REQUEST);
+
+    // Negative expended -> 400
+    let resp = app
+        .router
+        .clone()
+        .oneshot(patch(6, r#"{"expended":-1}"#, token.clone()))
+        .await
+        .unwrap();
+    assert_eq!(resp.status(), StatusCode::BAD_REQUEST);
+
+    // Valid values, including the boundary at total -> 200
+    for expended in [0, 2, 3] {
+        let body = format!(r#"{{"expended":{expended}}}"#);
+        let req = Request::builder()
+            .method("PATCH")
+            .uri(format!("/characters/{cid}/hit-dice/6"))
+            .header("authorization", bearer(&token))
+            .header("content-type", "application/json")
+            .body(Body::from(body))
+            .unwrap();
+        let resp = app.router.clone().oneshot(req).await.unwrap();
+        assert_eq!(resp.status(), StatusCode::OK);
+        let bytes = axum::body::to_bytes(resp.into_body(), 64 * 1024)
+            .await
+            .unwrap();
+        let val: Value = serde_json::from_slice(&bytes).unwrap();
+        assert_eq!(val["expended"], expended);
+    }
+}
+
+#[sqlx::test]
 async fn test_get_hit_dice_endpoint(pool: sqlx::PgPool) {
     let app = TestApp::new(pool.clone());
 

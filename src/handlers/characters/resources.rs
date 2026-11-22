@@ -310,6 +310,28 @@ pub async fn update_hit_dice(
 ) -> Result<Json<CharacterHitDice>> {
     verify_character_ownership(&state.db, character_id, user_id).await?;
 
+    if payload.expended < 0 {
+        return Err(AppError::BadRequest("expended cannot be negative".into()));
+    }
+
+    // The character may only expend hit dice it actually owns, and never more
+    // than the pool granted by its class levels (XPHB: Hit Dice are a resource
+    // gained from class levels, not an arbitrary value).
+    let hit_dice = crate::rules::fetch_character_hit_dice(&state.db, character_id).await?;
+    let entry = hit_dice
+        .iter()
+        .find(|entry| entry.die_size == size)
+        .ok_or_else(|| {
+            AppError::BadRequest(format!("Character does not have hit dice of size {}", size))
+        })?;
+
+    if payload.expended > entry.total {
+        return Err(AppError::BadRequest(format!(
+            "expended {} exceeds total {} d{}",
+            payload.expended, entry.total, size
+        )));
+    }
+
     let row = sqlx::query_as!(
         CharacterHitDice,
         r#"

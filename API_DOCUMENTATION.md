@@ -1554,7 +1554,18 @@ Update expended hit dice for a specific die size.
 }
 ```
 
+Set (not increment) the number of hit dice expended for that die size.
+
 **Response:** `200 OK` — Updated character hit dice object.
+
+| Status | Description |
+|---|---|
+| `200 OK` | Expended count updated |
+| `400 Bad Request` | `expended` is negative, the character has no hit dice of that size, or `expended` exceeds the character's total for that size |
+| `401 Unauthorized` | Missing or invalid bearer token |
+| `404 Not Found` | Character not found, or it belongs to another user |
+| `422 Unprocessable Entity` | JSON body failed validation |
+| `500 Internal Server Error` | Database error |
 
 ---
 
