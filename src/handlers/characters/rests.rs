@@ -107,7 +107,7 @@ pub async fn short_rest(
     ),
     responses(
         (status = 200, description = "Long rest applied; returns updated character", body = Character),
-        (status = 400, description = "Bad request: malformed UUID", body = ErrorResponse),
+        (status = 400, description = "Bad request: character must have at least 1 HP to start a long rest, or malformed UUID", body = ErrorResponse),
         (status = 401, description = "Unauthorized", body = ErrorResponse),
         (status = 404, description = "Character not found, or it belongs to another user", body = ErrorResponse),
         (status = 500, description = "Internal server error", body = ErrorResponse)
@@ -119,6 +119,20 @@ pub async fn long_rest(
     WithJsonRejection(Path(character_id)): WithJsonRejection<Path<Uuid>>,
 ) -> Result<Json<Character>> {
     verify_character_ownership(&state.db, character_id, user_id).await?;
+
+    // D&D rules (XPHB Long Rest): "To start a Long Rest, you must have at least 1 Hit Point."
+    let current_hp = sqlx::query_scalar!(
+        "SELECT current_hp FROM characters WHERE id = $1",
+        character_id
+    )
+    .fetch_one(&state.db)
+    .await?;
+
+    if current_hp < 1 {
+        return Err(crate::error::AppError::BadRequest(
+            "Character must have at least 1 Hit Point to start a Long Rest".into(),
+        ));
+    }
 
     let mut tx = state.db.begin().await?;
 

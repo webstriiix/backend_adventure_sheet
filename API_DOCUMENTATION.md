@@ -1605,6 +1605,8 @@ Perform a short rest, optionally spending hit dice to heal. Resets features that
 
 Perform a long rest. Fully heals the character, resets all spell slots, resets features that recharge on a short/long rest, and resets hit dice to 0 expended.
 
+Note: Under D&D rules (XPHB Long Rest), a character must have at least 1 Hit Point to start a Long Rest. If `current_hp < 1`, returns `400 Bad Request`.
+
 **Path Parameters:**
 
 | Param | Type | Description |
@@ -1614,6 +1616,14 @@ Perform a long rest. Fully heals the character, resets all spell slots, resets f
 **Request Body:** None
 
 **Response:** `200 OK` — Updated character object.
+
+| Status | Description |
+|---|---|
+| `200 OK` | Long rest applied successfully |
+| `400 Bad Request` | Character must have at least 1 Hit Point to start a Long Rest, or malformed UUID |
+| `401 Unauthorized` | Missing or invalid bearer token |
+| `404 Not Found` | Character not found, or it belongs to another user |
+| `500 Internal Server Error` | Database error |
 
 ---
 
