@@ -1,6 +1,7 @@
 pub mod actions;
 pub mod asi;
 pub mod classes;
+pub mod combat;
 pub mod core;
 pub mod feats;
 pub mod inventory;
@@ -15,6 +16,7 @@ pub mod spells;
 pub use actions::*;
 pub use asi::*;
 pub use classes::*;
+pub use combat::*;
 pub use core::*;
 pub use feats::*;
 pub use inventory::*;

@@ -144,7 +144,7 @@ pub async fn get_character_sheet(
     let character = sqlx::query!(
         r#"
         SELECT id, name, str, dex, con, int, wis, cha,
-               max_hp, current_hp, temp_hp
+               max_hp, current_hp, temp_hp, death_saves_successes, death_saves_failures
         FROM characters
         WHERE id = $1 AND user_id = $2
         "#,
@@ -191,10 +191,23 @@ pub async fn get_character_sheet(
 
     let initiative = dex_mod;
 
+    let status_str = crate::rules::life_status(
+        character.current_hp,
+        character.death_saves_successes,
+        character.death_saves_failures,
+    )
+    .as_str()
+    .to_string();
+
     let hit_points = HitPointsSheet {
         max: character.max_hp,
         current: character.current_hp,
         temp: character.temp_hp,
+        status: status_str,
+        death_saves: crate::models::character::DeathSavesCount {
+            successes: character.death_saves_successes,
+            failures: character.death_saves_failures,
+        },
     };
 
     let class_rows = sqlx::query!(
