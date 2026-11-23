@@ -126,9 +126,8 @@ pub async fn short_rest_with_rng<R: rand::RngCore + Send>(
                     }
                     for _ in 0..hd.count {
                         let roll = crate::rules::roll_die(rng, hd.die_size);
-                        // XPHB hit point maximum rules: add the CON modifier to the roll
-                        // and never regain less than 0 from a single die.
-                        let healed_die = (roll + con_modifier).max(0);
+                        // XPHB Short Rest rules (variantrules.json p. 373): "You regain Hit Points equal to the total (minimum of 1 Hit Point)."
+                        let healed_die = (roll + con_modifier).max(1);
                         total_healed += healed_die;
                         dice_healing.push(ShortRestDieHealing {
                             die_size: hd.die_size,
@@ -156,7 +155,8 @@ pub async fn short_rest_with_rng<R: rand::RngCore + Send>(
                                 roll, hd.die_size
                             )));
                         }
-                        let healed_die = (roll + con_modifier).max(0);
+                        // XPHB Short Rest rules (variantrules.json p. 373): "You regain Hit Points equal to the total (minimum of 1 Hit Point)."
+                        let healed_die = (roll + con_modifier).max(1);
                         total_healed += healed_die;
                         dice_healing.push(ShortRestDieHealing {
                             die_size: hd.die_size,
