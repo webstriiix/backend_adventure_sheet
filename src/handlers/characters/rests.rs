@@ -289,7 +289,7 @@ pub async fn long_rest(
     sqlx::query!(
         r#"
         UPDATE characters 
-        SET current_hp = max_hp, death_saves_successes = 0, death_saves_failures = 0
+        SET current_hp = max_hp, temp_hp = 0, death_saves_successes = 0, death_saves_failures = 0
         WHERE id = $1
         "#,
         character_id

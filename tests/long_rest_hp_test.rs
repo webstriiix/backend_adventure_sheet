@@ -164,3 +164,61 @@ async fn test_long_rest_requires_at_least_1_hp(pool: PgPool) {
     .unwrap();
     assert_eq!(hd_rested.expended, 0, "Hit dice must be restored");
 }
+
+#[sqlx::test(migrations = "./migrations")]
+async fn test_long_rest_clears_temp_hp(pool: PgPool) {
+    let app = TestApp::new(pool);
+    let (user_id, token) = create_test_user(&app.pool, "temp_tester", TEST_JWT_SECRET).await;
+    let source_id = seed_source(&app.pool, "temp-src", "Temp Source").await;
+    let class_id = seed_class(&app.pool, "TempFighter", source_id).await;
+
+    let char_id = Uuid::new_v4();
+    sqlx::query!(
+        r#"
+        INSERT INTO characters (
+            id, user_id, name, str, dex, con, int, wis, cha,
+            max_hp, current_hp, temp_hp, death_saves_successes, death_saves_failures,
+            cp, sp, ep, gp, pp
+        )
+        VALUES (
+            $1, $2, 'Temp Hero', 10, 10, 10, 10, 10, 10,
+            20, 10, 8, 0, 0,
+            0, 0, 0, 0, 0
+        )
+        "#,
+        char_id,
+        user_id
+    )
+    .execute(&app.pool)
+    .await
+    .unwrap();
+
+    sqlx::query!(
+        "INSERT INTO character_classes (character_id, class_id, level, is_primary) VALUES ($1, $2, 1, true)",
+        char_id,
+        class_id
+    )
+    .execute(&app.pool)
+    .await
+    .unwrap();
+
+    let (status_ok, resp_ok) = post_empty(
+        &app,
+        &format!("/characters/{char_id}/long-rest"),
+        Some(&token),
+    )
+    .await;
+
+    assert_eq!(status_ok, StatusCode::OK);
+    let char_rested: Character = serde_json::from_str(&resp_ok).expect("Valid Character JSON");
+    assert_eq!(
+        char_rested.temp_hp, 0,
+        "temp_hp must be cleared to 0 after long rest"
+    );
+
+    let char_db = sqlx::query!("SELECT temp_hp FROM characters WHERE id = $1", char_id)
+        .fetch_one(&app.pool)
+        .await
+        .unwrap();
+    assert_eq!(char_db.temp_hp, 0, "temp_hp in DB must be 0");
+}
