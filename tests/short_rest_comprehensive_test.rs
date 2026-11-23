@@ -75,7 +75,7 @@ async fn test_short_rest_comprehensive(pool: sqlx::PgPool) {
     assert_eq!(val["hit_dice"]["dice"][0]["remaining"], 1);
     assert_eq!(val["hit_dice"]["dice"][0]["expended"], 2);
 
-    // 2. CON 9 (modifier -1) with roll 1 -> heals (1 + (-1)).max(0) = 0 (bukan -2)
+    // 2. CON 9 (modifier -1) with roll 1 -> heals (1 + (-1)).max(1) = 1 (XPHB: minimum of 1 Hit Point)
     let (user_low_con, token_low_con) =
         create_test_user(&pool, "low_con_user", TEST_JWT_SECRET).await;
     let cid_low_con = create_test_character(&pool, user_low_con, "LowConHero").await;
@@ -114,8 +114,8 @@ async fn test_short_rest_comprehensive(pool: sqlx::PgPool) {
         .await
         .unwrap();
     let val: Value = serde_json::from_slice(&bytes).unwrap();
-    assert_eq!(val["healing"]["total"], 0);
-    assert_eq!(val["character"]["current_hp"], 5); // Unchanged
+    assert_eq!(val["healing"]["total"], 1);
+    assert_eq!(val["character"]["current_hp"], 6); // Healed 1 HP
 
     // 3. Mode none: hit dice reduced, HP not changed
     let (user_none, token_none) = create_test_user(&pool, "none_user", TEST_JWT_SECRET).await;

@@ -1729,7 +1729,7 @@ Perform a short rest: optionally spend hit dice, optionally heal, and refresh fe
 | `hit_dice[].count` | integer | yes | Number of dice of that size, must be >= 1 and <= remaining |
 | `hit_dice[].rolls` | integer[] | conditional | Required when `healing` is `rolls`; length must equal `count`, each value in `1..=die_size`. Must be omitted for `none` and `auto` |
 
-Healing per die follows XPHB (hit point maximum rules): `max(0, roll + CON modifier)`.
+Healing per die follows XPHB Short Rest rules (variantrules.json p. 373): `max(1, roll + CON modifier)`.
 
 **Response:** `200 OK`
 ```json
