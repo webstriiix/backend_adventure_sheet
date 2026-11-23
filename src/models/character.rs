@@ -92,7 +92,7 @@ impl AsiChoiceRequest {
     }
 }
 
-#[derive(Debug, Serialize, Deserialize, sqlx::FromRow, utoipa::ToSchema)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, sqlx::FromRow, utoipa::ToSchema)]
 pub struct Character {
     pub id: Uuid,
     pub user_id: Uuid,
@@ -170,10 +170,18 @@ pub struct ArmorClassSheet {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, utoipa::ToSchema)]
+pub struct DeathSavesCount {
+    pub successes: i32,
+    pub failures: i32,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, utoipa::ToSchema)]
 pub struct HitPointsSheet {
     pub max: i32,
     pub current: i32,
     pub temp: i32,
+    pub status: String,
+    pub death_saves: DeathSavesCount,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, utoipa::ToSchema)]
@@ -215,6 +223,91 @@ pub struct CharacterSheetResponse {
     pub skills: Vec<SkillSheet>,
     pub passive_perception: i32,
     pub spellcasting: Vec<SpellcastingSheet>,
+}
+
+#[derive(Debug, Clone, Deserialize, utoipa::ToSchema)]
+pub struct ApplyDamageRequest {
+    pub amount: i32,
+    #[serde(default)]
+    pub critical: bool,
+}
+
+#[derive(Debug, Clone, Deserialize, utoipa::ToSchema)]
+pub struct ApplyHealRequest {
+    pub amount: i32,
+}
+
+#[derive(Debug, Clone, Deserialize, utoipa::ToSchema)]
+pub struct ApplyTempHpRequest {
+    pub amount: i32,
+    #[serde(default)]
+    pub replace: bool,
+}
+
+#[derive(Debug, Clone, Deserialize, utoipa::ToSchema)]
+pub struct RollDeathSaveRequest {
+    pub roll: Option<i32>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, utoipa::ToSchema)]
+pub struct DamageResultInfo {
+    pub absorbed_by_temp_hp: i32,
+    pub hp_lost: i32,
+    pub instant_death: bool,
+    pub death_save_failures_added: i32,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, utoipa::ToSchema)]
+pub struct HealResultInfo {
+    pub healed: i32,
+    pub revived: bool,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, utoipa::ToSchema)]
+pub struct TempHpResultInfo {
+    pub previous: i32,
+    pub current: i32,
+    pub replaced: bool,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, utoipa::ToSchema)]
+pub struct DeathSaveResultInfo {
+    pub roll: i32,
+    pub outcome: crate::rules::DeathSaveOutcome,
+    pub became_stable: bool,
+    pub died: bool,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, utoipa::ToSchema)]
+pub struct DamageResponse {
+    pub character: Character,
+    pub status: crate::rules::LifeStatus,
+    pub death_saves: DeathSavesCount,
+    pub result: DamageResultInfo,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, utoipa::ToSchema)]
+pub struct HealResponse {
+    pub character: Character,
+    pub status: crate::rules::LifeStatus,
+    pub death_saves: DeathSavesCount,
+    pub result: HealResultInfo,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, utoipa::ToSchema)]
+pub struct TempHpResponse {
+    pub character: Character,
+    pub status: crate::rules::LifeStatus,
+    pub death_saves: DeathSavesCount,
+    pub result: TempHpResultInfo,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, utoipa::ToSchema)]
+pub struct DeathSaveResponse {
+    pub character: Character,
+    pub status: crate::rules::LifeStatus,
+    pub death_saves: DeathSavesCount,
+    pub result: DeathSaveResultInfo,
 }
 
 #[derive(Debug, Deserialize, utoipa::ToSchema)]

@@ -652,6 +652,27 @@ async fn build_cases(app: &TestApp, token: &str, fx: &Fixtures) -> Vec<Case> {
             404,
         ),
         (
+            "post /characters/{id}/damage",
+            Method::POST,
+            "damage".to_string(),
+            Some(r#"{"amount":5}"#.to_string()),
+            404,
+        ),
+        (
+            "post /characters/{id}/heal",
+            Method::POST,
+            "heal".to_string(),
+            Some(r#"{"amount":5}"#.to_string()),
+            404,
+        ),
+        (
+            "post /characters/{id}/temp-hp",
+            Method::POST,
+            "temp-hp".to_string(),
+            Some(r#"{"amount":5}"#.to_string()),
+            404,
+        ),
+        (
             "post /characters/{id}/race-lineage",
             Method::POST,
             "race-lineage".to_string(),
@@ -671,6 +692,26 @@ async fn build_cases(app: &TestApp, token: &str, fx: &Fixtures) -> Vec<Case> {
             err_status,
         );
     }
+
+    // For rolling death saves, the character must be dying (current_hp = 0, not dead).
+    let dying_character = common::create_test_character(&app.pool, fx.user_id, "DyingHero").await;
+    sqlx::query!(
+        "UPDATE characters SET current_hp = 0 WHERE id = $1",
+        dying_character
+    )
+    .execute(&app.pool)
+    .await
+    .unwrap();
+
+    push(
+        "post /characters/{id}/death-saves/roll",
+        Method::POST,
+        format!("/characters/{dying_character}/death-saves/roll"),
+        Some(r#"{"roll":10}"#.to_string()),
+        "/characters/00000000-0000-0000-0000-0000000000ff/death-saves/roll".to_string(),
+        Some(r#"{"roll":10}"#.to_string()),
+        404,
+    );
 
     // ---------- admin imports ----------
     cases.push(Case {
