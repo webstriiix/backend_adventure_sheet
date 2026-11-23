@@ -1788,6 +1788,234 @@ Note: Under D&D rules (XPHB Long Rest), a character must have at least 1 Hit Poi
 
 ---
 
+## Combat
+
+These four endpoints implement the **D&D 2024 (XPHB) table-combat rules**. All require a bearer token and check character ownership.
+
+---
+
+### `POST /characters/{id}/damage`
+
+Apply damage to a character.
+
+- Damage is first absorbed by **Temporary Hit Points** (non-stacking, higher wins).
+- Remaining damage reduces `current_hp`; HP floored at 0.
+- **Instant Death**: if a single hit's raw HP loss ≥ `max_hp`, the character dies immediately.
+- If `current_hp` drops from > 0 to 0, death saves are **reset** and the character becomes **dying**.
+- Hitting a dying character adds failure(s): 2 on a critical hit, 1 otherwise. 3 failures → dead.
+- Returns `400` if the character is already **dead** or if `amount < 1`.
+
+**Path Parameters:**
+
+| Param | Type | Description |
+|---|---|---|
+| `id` | UUID | Character ID |
+
+**Request Body:**
+```json
+{
+  "amount": 5,
+  "critical": false
+}
+```
+
+| Field | Type | Required | Description |
+|---|---|---|---|
+| `amount` | integer | Yes | Damage points (≥ 1) |
+| `critical` | boolean | No | Whether this is a critical hit (adds 2 failures at 0 HP instead of 1) |
+
+**Response `200 OK`:**
+```json
+{
+  "character": { "...": "...entire Character object..." },
+  "status": "conscious",
+  "death_saves": { "successes": 0, "failures": 0 },
+  "result": {
+    "absorbed_by_temp_hp": 0,
+    "hp_lost": 5,
+    "instant_death": false,
+    "death_save_failures_added": 0
+  }
+}
+```
+
+`status` is one of `"conscious"`, `"dying"`, `"stable"`, `"dead"`.
+
+| Status | Description |
+|---|---|
+| `200 OK` | Damage applied successfully |
+| `400 Bad Request` | Amount < 1, or character is already dead |
+| `401 Unauthorized` | Missing or invalid bearer token |
+| `404 Not Found` | Character not found, or it belongs to another user |
+| `500 Internal Server Error` | Database error |
+
+**Example — 20 damage on a max_hp=20 character (Instant Death):**
+```json
+// Request: POST /characters/{id}/damage  { "amount": 20 }
+{
+  "character": { "current_hp": 0, "..." : "..." },
+  "status": "dead",
+  "death_saves": { "successes": 0, "failures": 0 },
+  "result": {
+    "absorbed_by_temp_hp": 0,
+    "hp_lost": 20,
+    "instant_death": true,
+    "death_save_failures_added": 0
+  }
+}
+```
+
+**Example — 20 damage on a dying character (hp_lost drops to 0 HP):**
+```json
+// Request: POST /characters/{id}/damage  { "amount": 5 }  (character was at hp=5)
+{
+  "character": { "current_hp": 0, "death_saves_successes": 0, "death_saves_failures": 0, "..." : "..." },
+  "status": "dying",
+  "death_saves": { "successes": 0, "failures": 0 },
+  "result": {
+    "absorbed_by_temp_hp": 0,
+    "hp_lost": 5,
+    "instant_death": false,
+    "death_save_failures_added": 0
+  }
+}
+```
+
+---
+
+### `POST /characters/{id}/heal`
+
+Apply healing to a character.
+
+- Healing revives a **dying** character at 1 HP and clears death saves.
+- Healing is clamped at `max_hp`.
+- Returns `400` if `amount < 1`.
+
+**Request Body:**
+```json
+{ "amount": 5 }
+```
+
+**Response `200 OK`:**
+```json
+{
+  "character": { "current_hp": 10, "..." : "..." },
+  "status": "conscious",
+  "death_saves": { "successes": 0, "failures": 0 },
+  "result": {
+    "healed": 5,
+    "revived": false
+  }
+}
+```
+
+`revived: true` when the character was dying/stable at 0 HP and is now conscious.
+
+| Status | Description |
+|---|---|
+| `200 OK` | Healing applied successfully |
+| `400 Bad Request` | Amount < 1 |
+| `401 Unauthorized` | Missing or invalid bearer token |
+| `404 Not Found` | Character not found |
+| `500 Internal Server Error` | Database error |
+
+---
+
+### `POST /characters/{id}/temp-hp`
+
+Apply temporary hit points.
+
+- **Non-stacking**: temp HP does not combine. New value replaces old only when `new > current` (XPHB p. 371).
+- Pass `replace: true` to unconditionally force the new value.
+- Returns `400` if `amount < 1`.
+
+**Request Body:**
+```json
+{ "amount": 8 }
+```
+
+| Field | Type | Required | Description |
+|---|---|---|---|
+| `amount` | integer | Yes | Temp HP to grant (≥ 1) |
+| `replace` | boolean | No | Force-replace even if new ≤ current (default `false`) |
+
+**Response `200 OK`:**
+```json
+{
+  "character": { "temp_hp": 8, "..." : "..." },
+  "status": "conscious",
+  "death_saves": { "successes": 0, "failures": 0 },
+  "result": {
+    "previous": 3,
+    "current": 8,
+    "replaced": true
+  }
+}
+```
+
+`replaced: false` when the new amount was ≤ current and `replace` was not true (old value is kept).
+
+| Status | Description |
+|---|---|
+| `200 OK` | Temp HP applied (or not, if current was already higher) |
+| `400 Bad Request` | Amount < 1 |
+| `401 Unauthorized` | Missing or invalid bearer token |
+| `404 Not Found` | Character not found |
+| `500 Internal Server Error` | Database error |
+
+---
+
+### `POST /characters/{id}/death-saves/roll`
+
+Roll (or record) a death saving throw for a **dying** character.
+
+- Only valid when `current_hp = 0` and the character is not yet stable or dead. Returns `400` otherwise.
+- Accepts an explicit `roll` (1–20) from the client, or auto-generates one server-side if omitted.
+- **Natural 1**: adds 2 failures.
+- **2–9**: adds 1 failure.
+- **10–19**: adds 1 success.
+- **Natural 20**: revives with 1 HP, clears all death saves.
+- **3 successes** → stable.
+- **3 failures** → dead.
+
+**Request Body:**
+```json
+{ "roll": 20 }
+```
+
+| Field | Type | Required | Description |
+|---|---|---|---|
+| `roll` | integer | No | Explicit d20 result (1–20). Omit to let the server roll. |
+
+**Response `200 OK` — natural 20 (revived):**
+```json
+{
+  "character": { "current_hp": 1, "death_saves_successes": 0, "death_saves_failures": 0, "..." : "..." },
+  "status": "conscious",
+  "death_saves": { "successes": 0, "failures": 0 },
+  "result": {
+    "roll": 20,
+    "outcome": "CriticalSuccess",
+    "became_stable": false,
+    "died": false
+  }
+}
+```
+
+`outcome` is one of: `"CriticalSuccess"` (nat 20), `"Success"` (10–19), `"Failure"` (2–9), `"CriticalFailure"` (nat 1).
+
+Once a character is **stable** or **dead**, further rolls return `400`.
+
+| Status | Description |
+|---|---|
+| `200 OK` | Death save rolled and applied |
+| `400 Bad Request` | Character is not dying (conscious / stable / dead), or roll out of range |
+| `401 Unauthorized` | Missing or invalid bearer token |
+| `404 Not Found` | Character not found |
+| `500 Internal Server Error` | Database error |
+
+---
+
 ## Admin
 
 These endpoints require the admin token. Send it as `X-Admin-Token: <token>`
@@ -1906,6 +2134,10 @@ X-Admin-Token: <admin token>
 | `PATCH` | `/characters/{id}/resources/{resource_name}` | Yes | Update generic resource pool uses |
 | `POST` | `/characters/{id}/short-rest` | Yes | Perform short rest |
 | `POST` | `/characters/{id}/long-rest` | Yes | Perform long rest |
+| `POST` | `/characters/{id}/damage` | Yes | Apply damage |
+| `POST` | `/characters/{id}/heal` | Yes | Apply healing |
+| `POST` | `/characters/{id}/temp-hp` | Yes | Apply temporary hit points |
+| `POST` | `/characters/{id}/death-saves/roll` | Yes | Roll a death saving throw |
 | `GET` | `/characters/{id}/available-feats` | Yes | Get feats available to character |
 | `POST` | `/characters/{id}/asi-choice` | Yes | Increase ability scores or pick feat |
 | `GET` | `/characters/{id}/asi-history` | Yes | Get ASI/feat choice history |
