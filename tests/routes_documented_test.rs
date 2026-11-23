@@ -45,7 +45,6 @@ async fn test_openapi_spec_structure_and_validity() {
 
     // Pastikan serialize ke JSON dan parse kembali berhasil
     let json_str = serde_json::to_string(&openapi).expect("OpenAPI spec should serialize to JSON");
-    std::fs::write("/tmp/openapi_dump.json", &json_str).unwrap();
     let parsed: serde_json::Value =
         serde_json::from_str(&json_str).expect("OpenAPI JSON should be valid JSON");
 
