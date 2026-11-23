@@ -45,6 +45,7 @@ async fn test_openapi_spec_structure_and_validity() {
 
     // Pastikan serialize ke JSON dan parse kembali berhasil
     let json_str = serde_json::to_string(&openapi).expect("OpenAPI spec should serialize to JSON");
+    std::fs::write("/tmp/openapi_dump.json", &json_str).unwrap();
     let parsed: serde_json::Value =
         serde_json::from_str(&json_str).expect("OpenAPI JSON should be valid JSON");
 
@@ -117,8 +118,8 @@ async fn test_openapi_operation_count_matches_audit() {
     let operations = spec_operations();
     assert_eq!(
         operations.len(),
-        61,
-        "expected 61 documented operations, got {}. Operations: {:#?}",
+        65,
+        "expected 65 documented operations, got {}. Operations: {:#?}",
         operations.len(),
         operations
     );

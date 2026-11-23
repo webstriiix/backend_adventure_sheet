@@ -63,6 +63,10 @@ const PAYLOADS: &[(&str, &str)] = &[
         "post /characters/{id}/short-rest",
         r#"{"healing":"none","hit_dice":[]}"#,
     ),
+    ("post /characters/{id}/damage", r#"{"amount":5}"#),
+    ("post /characters/{id}/heal", r#"{"amount":5}"#),
+    ("post /characters/{id}/temp-hp", r#"{"amount":5}"#),
+    ("post /characters/{id}/death-saves/roll", r#"{"roll":10}"#),
     (
         "post /characters/{id}/asi-choice",
         r#"{"bump_str":2,"gained_at_level":4}"#,
