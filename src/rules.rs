@@ -1,7 +1,309 @@
 use rand::RngCore;
 use std::collections::BTreeMap;
 
-/// Calculates ability modifier according to D&D 2024 (XPHB) rules:
+#[derive(
+    Debug, Clone, Copy, PartialEq, Eq, serde::Serialize, serde::Deserialize, utoipa::ToSchema,
+)]
+#[serde(rename_all = "lowercase")]
+pub enum LifeStatus {
+    Conscious,
+    Dying,
+    Stable,
+    Dead,
+}
+
+impl LifeStatus {
+    pub fn as_str(&self) -> &'static str {
+        match self {
+            LifeStatus::Conscious => "conscious",
+            LifeStatus::Dying => "dying",
+            LifeStatus::Stable => "stable",
+            LifeStatus::Dead => "dead",
+        }
+    }
+}
+
+/// Pure function to derive a character's life status from current HP, death save successes, and failures.
+/// - current_hp > 0 -> Conscious
+/// - current_hp = 0 && failures >= 3 -> Dead (takes precedence over stable)
+/// - current_hp = 0 && successes >= 3 -> Stable
+/// - current_hp = 0 otherwise -> Dying
+#[inline]
+pub fn life_status(current_hp: i32, successes: i32, failures: i32) -> LifeStatus {
+    if current_hp > 0 {
+        LifeStatus::Conscious
+    } else if failures >= 3 {
+        LifeStatus::Dead
+    } else if successes >= 3 {
+        LifeStatus::Stable
+    } else {
+        LifeStatus::Dying
+    }
+}
+
+/// Combat state representation for damage, healing, temp HP, and death save calculations.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct CombatState {
+    pub max_hp: i32,
+    pub current_hp: i32,
+    pub temp_hp: i32,
+    pub death_save_successes: i32,
+    pub death_save_failures: i32,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct DamageResult {
+    pub absorbed_by_temp_hp: i32,
+    pub hp_lost: i32,
+    pub instant_death: bool,
+    pub death_save_failures_added: i32,
+}
+
+/// Apply damage according to D&D 2024 (XPHB) rules:
+/// - Temp HP absorbs first; leftover damage carries over to HP.
+/// - HP cannot drop below 0.
+/// - Dropping from > 0 HP to 0 HP resets death save successes and failures to 0.
+/// - Instant Death on massive damage: if remainder damage after dropping to 0 >= max_hp.
+/// - Damage while already at 0 HP:
+///   * Suffers 1 death save failure (2 if critical).
+///   * If damage amount >= max_hp, instant death.
+///   * If stable, stops being stable (successes reset to 0; failures add).
+/// - Instant death sets current_hp = 0, death_save_failures = 3.
+pub fn apply_damage(
+    state: CombatState,
+    amount: i32,
+    critical: bool,
+) -> (CombatState, DamageResult) {
+    let mut new_state = state;
+    let safe_amount = amount.max(0);
+
+    // Temp HP absorbs first
+    let absorbed = safe_amount.min(new_state.temp_hp);
+    new_state.temp_hp = new_state.temp_hp.saturating_sub(absorbed);
+    let remaining_damage = safe_amount.saturating_sub(absorbed);
+
+    let mut hp_lost = 0;
+    let mut instant_death = false;
+    let mut failures_added = 0;
+
+    if state.current_hp > 0 {
+        // Character had HP > 0
+        if remaining_damage > 0 {
+            if remaining_damage >= new_state.current_hp {
+                // Drops to 0 HP
+                hp_lost = new_state.current_hp;
+                let excess = remaining_damage.saturating_sub(new_state.current_hp);
+                new_state.current_hp = 0;
+                new_state.death_save_successes = 0;
+                new_state.death_save_failures = 0;
+
+                // XPHB Massive Damage: excess damage >= max_hp causes instant death
+                if excess >= new_state.max_hp && new_state.max_hp > 0 {
+                    instant_death = true;
+                    new_state.death_save_failures = 3;
+                }
+            } else {
+                new_state.current_hp = new_state.current_hp.saturating_sub(remaining_damage);
+                hp_lost = remaining_damage;
+            }
+        }
+    } else {
+        // Character was already at 0 HP
+        // XPHB: "If you take any damage while you have 0 Hit Points, you suffer a Death Saving Throw failure.
+        // If the damage is from a Critical Hit, you suffer two failures instead.
+        // If the damage equals or exceeds your Hit Point maximum, you die."
+        // Also: "If the creature takes damage, it stops being Stable and starts making Death Saving Throws again."
+        if safe_amount > 0 {
+            if safe_amount >= new_state.max_hp && new_state.max_hp > 0 {
+                instant_death = true;
+                new_state.death_save_successes = 0;
+                new_state.death_save_failures = 3;
+                failures_added = 3_i32.saturating_sub(state.death_save_failures).max(0);
+            } else {
+                // If previously stable (successes >= 3), loses stable status
+                new_state.death_save_successes = 0;
+                let add = if critical { 2 } else { 1 };
+                new_state.death_save_failures =
+                    (new_state.death_save_failures.saturating_add(add)).min(3);
+                failures_added = add;
+            }
+        }
+    }
+
+    (
+        new_state,
+        DamageResult {
+            absorbed_by_temp_hp: absorbed,
+            hp_lost,
+            instant_death,
+            death_save_failures_added: failures_added,
+        },
+    )
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct HealResult {
+    pub healed: i32,
+    pub revived: bool,
+}
+
+/// Apply healing according to D&D 2024 (XPHB) rules:
+/// - HP increases and is clamped to max_hp.
+/// - If character was at 0 HP (dying, stable, or dead), regaining HP revives/restores them
+///   and resets death save successes and failures to 0.
+pub fn apply_heal(state: CombatState, amount: i32) -> (CombatState, HealResult) {
+    let mut new_state = state;
+    let safe_amount = amount.max(0);
+    let was_zero = state.current_hp == 0;
+
+    let target_hp = new_state
+        .current_hp
+        .saturating_add(safe_amount)
+        .min(new_state.max_hp);
+    let actual_healed = target_hp.saturating_sub(new_state.current_hp);
+    new_state.current_hp = target_hp;
+
+    let revived = was_zero && actual_healed > 0;
+    if revived {
+        new_state.death_save_successes = 0;
+        new_state.death_save_failures = 0;
+    }
+
+    (
+        new_state,
+        HealResult {
+            healed: actual_healed,
+            revived,
+        },
+    )
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct TempHpResult {
+    pub previous: i32,
+    pub current: i32,
+    pub replaced: bool,
+}
+
+/// Apply temporary hit points according to D&D 2024 (XPHB) rules:
+/// - Temp HP doesn't stack.
+/// - Default: take the higher value.
+/// - If `replace = true`: replaces old value with new amount.
+pub fn apply_temp_hp(
+    state: CombatState,
+    amount: i32,
+    replace: bool,
+) -> (CombatState, TempHpResult) {
+    let mut new_state = state;
+    let safe_amount = amount.max(0);
+    let previous = state.temp_hp;
+
+    let current = if replace {
+        safe_amount
+    } else {
+        safe_amount.max(previous)
+    };
+
+    new_state.temp_hp = current;
+    let replaced_flag = replace || current != previous;
+
+    (
+        new_state,
+        TempHpResult {
+            previous,
+            current,
+            replaced: replaced_flag,
+        },
+    )
+}
+
+#[derive(
+    Debug, Clone, Copy, PartialEq, Eq, serde::Serialize, serde::Deserialize, utoipa::ToSchema,
+)]
+#[serde(rename_all = "snake_case")]
+pub enum DeathSaveOutcome {
+    Success,
+    Failure,
+    CriticalSuccess,
+    CriticalFailure,
+}
+
+impl DeathSaveOutcome {
+    pub fn as_str(&self) -> &'static str {
+        match self {
+            DeathSaveOutcome::Success => "success",
+            DeathSaveOutcome::Failure => "failure",
+            DeathSaveOutcome::CriticalSuccess => "critical_success",
+            DeathSaveOutcome::CriticalFailure => "critical_failure",
+        }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct DeathSaveResult {
+    pub roll: i32,
+    pub outcome: DeathSaveOutcome,
+    pub became_stable: bool,
+    pub died: bool,
+}
+
+/// Apply a death saving throw according to D&D 2024 (XPHB) rules:
+/// - Roll 1: critical failure, suffers 2 failures.
+/// - Roll 2..=9: failure, suffers 1 failure.
+/// - Roll 10..=19: success, gains 1 success.
+/// - Roll 20: critical success, regains 1 HP, death saves reset to 0.
+/// - 3 successes: becomes stable (successes = 3).
+/// - 3 failures: dies (failures = 3).
+pub fn apply_death_save(state: CombatState, roll: i32) -> (CombatState, DeathSaveResult) {
+    let mut new_state = state;
+    let mut became_stable = false;
+    let mut died = false;
+
+    let outcome = match roll {
+        1 => {
+            new_state.death_save_failures =
+                (new_state.death_save_failures.saturating_add(2)).min(3);
+            if new_state.death_save_failures >= 3 {
+                died = true;
+            }
+            DeathSaveOutcome::CriticalFailure
+        }
+        2..=9 => {
+            new_state.death_save_failures =
+                (new_state.death_save_failures.saturating_add(1)).min(3);
+            if new_state.death_save_failures >= 3 {
+                died = true;
+            }
+            DeathSaveOutcome::Failure
+        }
+        10..=19 => {
+            new_state.death_save_successes =
+                (new_state.death_save_successes.saturating_add(1)).min(3);
+            if new_state.death_save_successes >= 3 {
+                became_stable = true;
+            }
+            DeathSaveOutcome::Success
+        }
+        20 => {
+            // Regains 1 HP, successes & failures reset
+            new_state.current_hp = 1.min(new_state.max_hp);
+            new_state.death_save_successes = 0;
+            new_state.death_save_failures = 0;
+            DeathSaveOutcome::CriticalSuccess
+        }
+        _ => DeathSaveOutcome::Failure,
+    };
+
+    (
+        new_state,
+        DeathSaveResult {
+            roll,
+            outcome,
+            became_stable,
+            died,
+        },
+    )
+}
 /// Floor division of `(score - 10) / 2`.
 ///
 /// In Rust integer arithmetic, `(score - 10).div_euclid(2)` rounds towards negative infinity,
@@ -565,5 +867,265 @@ mod tests {
         assert!(is_shield("S|XPHB"));
         assert!(!is_shield("LA"));
         assert!(!is_shield("MA"));
+    }
+
+    #[test]
+    fn test_life_status_branches() {
+        assert_eq!(life_status(10, 0, 0), LifeStatus::Conscious);
+        assert_eq!(life_status(1, 2, 2), LifeStatus::Conscious);
+        assert_eq!(life_status(0, 0, 0), LifeStatus::Dying);
+        assert_eq!(life_status(0, 2, 1), LifeStatus::Dying);
+        assert_eq!(life_status(0, 3, 0), LifeStatus::Stable);
+        assert_eq!(life_status(0, 3, 2), LifeStatus::Stable);
+        // Dead takes precedence over stable
+        assert_eq!(life_status(0, 0, 3), LifeStatus::Dead);
+        assert_eq!(life_status(0, 3, 3), LifeStatus::Dead);
+        assert_eq!(life_status(0, 1, 4), LifeStatus::Dead);
+    }
+
+    #[test]
+    fn test_apply_damage_hand_verifications() {
+        // 1. Temp HP fully absorbs damage
+        let state1 = CombatState {
+            max_hp: 20,
+            current_hp: 15,
+            temp_hp: 10,
+            death_save_successes: 0,
+            death_save_failures: 0,
+        };
+        let (res1, summary1) = apply_damage(state1, 6, false);
+        assert_eq!(res1.current_hp, 15);
+        assert_eq!(res1.temp_hp, 4);
+        assert_eq!(summary1.absorbed_by_temp_hp, 6);
+        assert_eq!(summary1.hp_lost, 0);
+        assert!(!summary1.instant_death);
+
+        // 2. Temp HP partially absorbs, remainder hits HP
+        let (res2, summary2) = apply_damage(state1, 14, false);
+        assert_eq!(res2.current_hp, 11); // 15 - (14 - 10) = 11
+        assert_eq!(res2.temp_hp, 0);
+        assert_eq!(summary2.absorbed_by_temp_hp, 10);
+        assert_eq!(summary2.hp_lost, 4);
+
+        // 3. Dropping to 0 HP resets death save successes/failures
+        let state_prior = CombatState {
+            max_hp: 20,
+            current_hp: 5,
+            temp_hp: 0,
+            death_save_successes: 2,
+            death_save_failures: 1,
+        };
+        let (res3, summary3) = apply_damage(state_prior, 7, false);
+        assert_eq!(res3.current_hp, 0);
+        assert_eq!(res3.death_save_successes, 0);
+        assert_eq!(res3.death_save_failures, 0);
+        assert_eq!(summary3.hp_lost, 5);
+        assert!(!summary3.instant_death);
+
+        // 4. Instant Death on massive damage: remainder >= max_hp
+        // HP = 6, max_hp = 12, damage = 18 -> remainder = 12 >= 12 -> instant death!
+        let state_instant = CombatState {
+            max_hp: 12,
+            current_hp: 6,
+            temp_hp: 0,
+            death_save_successes: 0,
+            death_save_failures: 0,
+        };
+        let (res4, summary4) = apply_damage(state_instant, 18, false);
+        assert_eq!(res4.current_hp, 0);
+        assert_eq!(res4.death_save_failures, 3);
+        assert!(summary4.instant_death);
+
+        // 5. Damage while at 0 HP adds 1 failure
+        let state_zero = CombatState {
+            max_hp: 20,
+            current_hp: 0,
+            temp_hp: 0,
+            death_save_successes: 1,
+            death_save_failures: 1,
+        };
+        let (res5, summary5) = apply_damage(state_zero, 5, false);
+        assert_eq!(res5.death_save_failures, 2);
+        assert_eq!(res5.death_save_successes, 0); // loses successes
+        assert_eq!(summary5.death_save_failures_added, 1);
+        assert!(!summary5.instant_death);
+
+        // 6. Critical damage while at 0 HP adds 2 failures
+        let (res6, summary6) = apply_damage(state_zero, 5, true);
+        assert_eq!(res6.death_save_failures, 3);
+        assert_eq!(summary6.death_save_failures_added, 2);
+        assert_eq!(
+            life_status(
+                res6.current_hp,
+                res6.death_save_successes,
+                res6.death_save_failures
+            ),
+            LifeStatus::Dead
+        );
+
+        // 7. Damage while at 0 HP >= max_hp causes instant death
+        let (res7, summary7) = apply_damage(state_zero, 20, false);
+        assert_eq!(res7.death_save_failures, 3);
+        assert!(summary7.instant_death);
+
+        // 8. Stable creature taking damage loses stable status
+        let state_stable = CombatState {
+            max_hp: 20,
+            current_hp: 0,
+            temp_hp: 0,
+            death_save_successes: 3,
+            death_save_failures: 0,
+        };
+        let (res8, _) = apply_damage(state_stable, 3, false);
+        assert_eq!(res8.death_save_successes, 0);
+        assert_eq!(res8.death_save_failures, 1);
+        assert_eq!(
+            life_status(
+                res8.current_hp,
+                res8.death_save_successes,
+                res8.death_save_failures
+            ),
+            LifeStatus::Dying
+        );
+    }
+
+    #[test]
+    fn test_apply_heal_hand_verifications() {
+        // Clamping to max_hp
+        let state1 = CombatState {
+            max_hp: 20,
+            current_hp: 15,
+            temp_hp: 0,
+            death_save_successes: 0,
+            death_save_failures: 0,
+        };
+        let (res1, summary1) = apply_heal(state1, 10);
+        assert_eq!(res1.current_hp, 20);
+        assert_eq!(summary1.healed, 5);
+        assert!(!summary1.revived);
+
+        // Healing from 0 HP revives and resets death saves
+        let state_dead = CombatState {
+            max_hp: 20,
+            current_hp: 0,
+            temp_hp: 0,
+            death_save_successes: 2,
+            death_save_failures: 3,
+        };
+        let (res2, summary2) = apply_heal(state_dead, 8);
+        assert_eq!(res2.current_hp, 8);
+        assert_eq!(res2.death_save_successes, 0);
+        assert_eq!(res2.death_save_failures, 0);
+        assert_eq!(summary2.healed, 8);
+        assert!(summary2.revived);
+    }
+
+    #[test]
+    fn test_apply_temp_hp_hand_verifications() {
+        let state = CombatState {
+            max_hp: 20,
+            current_hp: 15,
+            temp_hp: 10,
+            death_save_successes: 0,
+            death_save_failures: 0,
+        };
+        // Lower amount without replace: keeps 10
+        let (res1, sum1) = apply_temp_hp(state, 6, false);
+        assert_eq!(res1.temp_hp, 10);
+        assert_eq!(sum1.current, 10);
+        assert!(!sum1.replaced);
+
+        // Higher amount without replace: takes 12
+        let (res2, sum2) = apply_temp_hp(state, 12, false);
+        assert_eq!(res2.temp_hp, 12);
+        assert_eq!(sum2.current, 12);
+        assert!(sum2.replaced);
+
+        // Lower amount WITH replace: overwrites to 6
+        let (res3, sum3) = apply_temp_hp(state, 6, true);
+        assert_eq!(res3.temp_hp, 6);
+        assert_eq!(sum3.current, 6);
+        assert!(sum3.replaced);
+    }
+
+    #[test]
+    fn test_apply_death_save_hand_verifications() {
+        let base_state = CombatState {
+            max_hp: 20,
+            current_hp: 0,
+            temp_hp: 0,
+            death_save_successes: 0,
+            death_save_failures: 0,
+        };
+
+        // Roll 1: critical failure (+2 failures)
+        let (res1, sum1) = apply_death_save(base_state, 1);
+        assert_eq!(res1.death_save_failures, 2);
+        assert_eq!(res1.death_save_successes, 0);
+        assert_eq!(sum1.outcome, DeathSaveOutcome::CriticalFailure);
+        assert!(!sum1.died);
+
+        // Roll 9: failure (+1 failure)
+        let (res9, sum9) = apply_death_save(base_state, 9);
+        assert_eq!(res9.death_save_failures, 1);
+        assert_eq!(sum9.outcome, DeathSaveOutcome::Failure);
+
+        // Roll 10: success (+1 success)
+        let (res10, sum10) = apply_death_save(base_state, 10);
+        assert_eq!(res10.death_save_successes, 1);
+        assert_eq!(sum10.outcome, DeathSaveOutcome::Success);
+
+        // Roll 19: success
+        let (res19, sum19) = apply_death_save(base_state, 19);
+        assert_eq!(res19.death_save_successes, 1);
+        assert_eq!(sum19.outcome, DeathSaveOutcome::Success);
+
+        // Roll 20: regains 1 HP, resets counts
+        let state_prior = CombatState {
+            max_hp: 20,
+            current_hp: 0,
+            temp_hp: 0,
+            death_save_successes: 2,
+            death_save_failures: 2,
+        };
+        let (res20, sum20) = apply_death_save(state_prior, 20);
+        assert_eq!(res20.current_hp, 1);
+        assert_eq!(res20.death_save_successes, 0);
+        assert_eq!(res20.death_save_failures, 0);
+        assert_eq!(sum20.outcome, DeathSaveOutcome::CriticalSuccess);
+
+        // 3rd success becomes stable
+        let state_2succ = CombatState {
+            death_save_successes: 2,
+            ..base_state
+        };
+        let (res_stab, sum_stab) = apply_death_save(state_2succ, 15);
+        assert_eq!(res_stab.death_save_successes, 3);
+        assert!(sum_stab.became_stable);
+        assert_eq!(
+            life_status(
+                res_stab.current_hp,
+                res_stab.death_save_successes,
+                res_stab.death_save_failures
+            ),
+            LifeStatus::Stable
+        );
+
+        // 3rd failure dies
+        let state_2fail = CombatState {
+            death_save_failures: 2,
+            ..base_state
+        };
+        let (res_die, sum_die) = apply_death_save(state_2fail, 8);
+        assert_eq!(res_die.death_save_failures, 3);
+        assert!(sum_die.died);
+        assert_eq!(
+            life_status(
+                res_die.current_hp,
+                res_die.death_save_successes,
+                res_die.death_save_failures
+            ),
+            LifeStatus::Dead
+        );
     }
 }
