@@ -164,6 +164,11 @@ fn build_openapi_router(state: &AppState) -> OpenApiRouter<AppState> {
         // Rests
         .routes(routes!(characters::short_rest))
         .routes(routes!(characters::long_rest))
+        // Combat: damage, heal, temp-hp, death-saves roll
+        .routes(routes!(characters::apply_damage))
+        .routes(routes!(characters::apply_heal))
+        .routes(routes!(characters::apply_temp_hp))
+        .routes(routes!(characters::roll_death_save))
         // ASI & Feats
         .routes(routes!(characters::list_asi_history))
         .routes(routes!(characters::get_progression))
