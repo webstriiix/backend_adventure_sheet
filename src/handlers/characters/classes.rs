@@ -101,6 +101,47 @@ pub async fn add_character_class(
 
     tracing::info!(character_id = %character_id, "Saving Wizard Step: Multiclass Selection");
 
+    let mut tx = state.db.begin().await?;
+
+    // Lock character row
+    sqlx::query!(
+        "SELECT id FROM characters WHERE id = $1 FOR UPDATE",
+        character_id
+    )
+    .fetch_optional(&mut *tx)
+    .await?
+    .ok_or(AppError::NotFound("Character not found".into()))?;
+
+    // Check if character already has this class -> 409 Conflict
+    let already_has_class = sqlx::query_scalar!(
+        "SELECT 1 FROM character_classes WHERE character_id = $1 AND class_id = $2",
+        character_id,
+        payload.class_id
+    )
+    .fetch_optional(&mut *tx)
+    .await?;
+
+    if already_has_class.is_some() {
+        return Err(AppError::Conflict(
+            "Character already has this class".into(),
+        ));
+    }
+
+    // Check total character level: class level 1 would be added
+    let current_total: i64 = sqlx::query_scalar!(
+        "SELECT COALESCE(SUM(level), 0) FROM character_classes WHERE character_id = $1",
+        character_id
+    )
+    .fetch_one(&mut *tx)
+    .await?
+    .unwrap_or(0);
+
+    if current_total + 1 > 20 {
+        return Err(AppError::BadRequest(
+            "Total character level cannot exceed 20".into(),
+        ));
+    }
+
     let character = sqlx::query_as!(
         Character,
         r#"
@@ -117,7 +158,7 @@ pub async fn add_character_class(
         "#,
         character_id
     )
-    .fetch_one(&state.db)
+    .fetch_one(&mut *tx)
     .await?;
 
     // Verify Prereqs
@@ -125,7 +166,7 @@ pub async fn add_character_class(
         "SELECT multiclass_requirements FROM classes WHERE id = $1",
         payload.class_id
     )
-    .fetch_optional(&state.db)
+    .fetch_optional(&mut *tx)
     .await?
     .ok_or(AppError::NotFound("Class not found".into()))?;
 
@@ -159,13 +200,14 @@ pub async fn add_character_class(
         r#"
         INSERT INTO character_classes (character_id, class_id, level, is_primary)
         VALUES ($1, $2, 1, false)
-        ON CONFLICT (character_id, class_id) DO NOTHING
         "#,
         character_id,
         payload.class_id
     )
-    .execute(&state.db)
+    .execute(&mut *tx)
     .await?;
+
+    tx.commit().await?;
 
     // Grant lineage spells if applicable
     super::race_lineage::grant_lineage_spells_for_character(&state.db, character_id).await?;
