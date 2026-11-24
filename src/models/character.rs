@@ -139,7 +139,7 @@ pub struct CharacterHitDice {
     pub expended: i32,
 }
 
-#[derive(Debug, Serialize, Deserialize, utoipa::ToSchema)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, utoipa::ToSchema)]
 pub struct CharacterHitDiceResponse {
     pub con_modifier: i32,
     pub dice: Vec<HitDieEntry>,
@@ -438,6 +438,48 @@ pub struct AddClassRequest {
 pub struct UpdateClassLevelRequest {
     pub level: i32,
     pub subclass_id: Option<i32>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, utoipa::ToSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum LevelUpHpMethod {
+    Average,
+    Roll,
+    Auto,
+}
+
+#[derive(Debug, Clone, Deserialize, utoipa::ToSchema)]
+pub struct LevelUpRequest {
+    pub hp_method: LevelUpHpMethod,
+    pub hp_roll: Option<i32>,
+    pub subclass_id: Option<i32>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, utoipa::ToSchema)]
+pub struct LevelUpClassInfo {
+    pub class_id: i32,
+    pub level_before: i32,
+    pub level_after: i32,
+    pub subclass_id: Option<i32>,
+    pub subclass_pending: bool,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, utoipa::ToSchema)]
+pub struct LevelUpHpGain {
+    pub method: String,
+    pub base: i32,
+    pub con_modifier: i32,
+    pub gained: i32,
+    pub new_max_hp: i32,
+    pub new_current_hp: i32,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, utoipa::ToSchema)]
+pub struct LevelUpResponse {
+    pub character: Character,
+    pub class: LevelUpClassInfo,
+    pub hp_gain: LevelUpHpGain,
+    pub hit_dice: CharacterHitDiceResponse,
 }
 
 #[derive(Debug, Serialize, Deserialize, sqlx::FromRow, utoipa::ToSchema)]

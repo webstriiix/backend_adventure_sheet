@@ -123,6 +123,7 @@ fn build_openapi_router(state: &AppState) -> OpenApiRouter<AppState> {
             characters::add_character_class
         ))
         .routes(routes!(characters::update_character_class))
+        .routes(routes!(characters::level_up_character_class))
         // Character feats
         .routes(routes!(
             characters::list_character_feats,

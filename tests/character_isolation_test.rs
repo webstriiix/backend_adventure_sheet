@@ -19,6 +19,10 @@ const PAYLOADS: &[(&str, &str)] = &[
     ),
     ("post /characters/{id}/classes", r#"{"class_id":1}"#),
     (
+        "post /characters/{id}/classes/{class_id}/level-up",
+        r#"{"hp_method":"average"}"#,
+    ),
+    (
         "patch /characters/{id}/classes/{class_id}",
         r#"{"level":2}"#,
     ),

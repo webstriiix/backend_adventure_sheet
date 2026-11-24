@@ -493,6 +493,13 @@ async fn build_cases(app: &TestApp, token: &str, fx: &Fixtures) -> Vec<Case> {
             404,
         ),
         (
+            "post /characters/{id}/classes/{class_id}/level-up",
+            Method::POST,
+            format!("classes/{}/level-up", fx.class_id),
+            Some(r#"{"hp_method":"average"}"#.to_string()),
+            404,
+        ),
+        (
             "patch /characters/{id}/classes/{class_id}",
             Method::PATCH,
             format!("classes/{}", fx.class_id),

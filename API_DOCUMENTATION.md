@@ -1054,7 +1054,7 @@ Add a new class to a character (Multiclassing). Validates that the character mee
 
 ### `PATCH /characters/{id}/classes/{class_id}`
 
-Update a character's level in a specific class and optionally assign a subclass. Validates that the total character level does not exceed 20, and that the subclass unlock level requirement has been met.
+Update a character's level in a specific class and optionally assign a subclass. Validates that the level is between 1 and 20, that the total character level does not exceed 20, and that the subclass unlock level requirement has been met. If `subclass_id` is omitted, the currently chosen subclass is preserved.
 
 **Path Parameters:**
 
@@ -1074,8 +1074,87 @@ Update a character's level in a specific class and optionally assign a subclass.
 **Response:** `200 OK` — Updated character object.
 
 **Errors:**
-- `400` — Total character level exceeds 20.
+- `400` — Total character level exceeds 20, or level not in 1..=20.
 - `400` — Subclass level requirement not met (e.g., subclass unlocks at level 3, but `level` provided is 2).
+
+---
+
+### `POST /characters/{id}/classes/{class_id}/level-up`
+
+Level up a character class by exactly 1 level.
+
+- Character must already have the class (404 otherwise).
+- Class level and total character level cannot exceed 20 (400 if exceeded).
+- HP is gained per XPHB Chapter 2:
+  - `average`: `die_size / 2 + 1` (d6: 4, d8: 5, d10: 6, d12: 7).
+  - `roll`: client-provided `hp_roll` (1..=die_size).
+  - `auto`: server-rolled die (1..=die_size).
+  - Gain is `(base + con_modifier).max(1)`.
+  - `max_hp` and `current_hp` both increase by `gained` (`current_hp` clamped to `new_max_hp`).
+- Subclass: optional `subclass_id`. If provided, must belong to the class and the new level must be ≥ unlock level. If omitted, existing subclass is preserved. If unselected when reaching the subclass unlock level, `subclass_pending` is `true`.
+- Total hit dice pool increases by 1 for this class's die size.
+
+**Path Parameters:**
+
+| Param | Type | Description |
+|---|---|---|
+| `id` | UUID | Character ID |
+| `class_id` | integer | Class ID to level up |
+
+**Request Body:**
+```json
+{
+  "hp_method": "average",
+  "subclass_id": 10
+}
+```
+
+| Field | Type | Required | Description |
+|---|---|---|---|
+| `hp_method` | string | Yes | `"average"`, `"roll"`, or `"auto"` |
+| `hp_roll` | integer | Conditional | Required for `"roll"`, must be omitted for `"average"` and `"auto"` (1..=die_size) |
+| `subclass_id` | integer | No | Subclass ID to select or update |
+
+**Response `200 OK`:**
+```json
+{
+  "character": { "...": "...entire Character object..." },
+  "class": {
+    "class_id": 1,
+    "level_before": 2,
+    "level_after": 3,
+    "subclass_id": 10,
+    "subclass_pending": false
+  },
+  "hp_gain": {
+    "method": "average",
+    "base": 6,
+    "con_modifier": 2,
+    "gained": 8,
+    "new_max_hp": 28,
+    "new_current_hp": 28
+  },
+  "hit_dice": {
+    "con_modifier": 2,
+    "dice": [
+      {
+        "die_size": 10,
+        "total": 3,
+        "expended": 0,
+        "remaining": 3
+      }
+    ]
+  }
+}
+```
+
+| Status | Description |
+|---|---|
+| `200 OK` | Class leveled up successfully |
+| `400 Bad Request` | Level cap exceeded (total or class > 20), invalid `hp_roll`, or subclass requirements not met |
+| `401 Unauthorized` | Missing or invalid bearer token |
+| `404 Not Found` | Character not found, unowned, or character does not have this class |
+| `500 Internal Server Error` | Database error |
 
 ---
 
@@ -2124,6 +2203,7 @@ X-Admin-Token: <admin token>
 | `DELETE` | `/characters/{id}/inventory/{inv_id}` | Yes | Remove item |
 | `GET` | `/characters/{id}/classes` | Yes | List character classes with subclass info |
 | `POST` | `/characters/{id}/classes` | Yes | Add class (multiclass) |
+| `POST` | `/characters/{id}/classes/{class_id}/level-up` | Yes | Level up a class by 1 level |
 | `PATCH` | `/characters/{id}/classes/{class_id}` | Yes | Update class level/subclass |
 | `PATCH` | `/characters/{id}/death-saves` | Yes | Update death saves |
 | `GET` | `/characters/{id}/spell-slots` | Yes | List expended spell slots |

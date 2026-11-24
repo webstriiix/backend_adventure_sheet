@@ -117,8 +117,8 @@ async fn test_openapi_operation_count_matches_audit() {
     let operations = spec_operations();
     assert_eq!(
         operations.len(),
-        65,
-        "expected 65 documented operations, got {}. Operations: {:#?}",
+        66,
+        "expected 66 documented operations, got {}. Operations: {:#?}",
         operations.len(),
         operations
     );
