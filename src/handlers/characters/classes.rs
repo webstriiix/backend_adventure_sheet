@@ -220,6 +220,12 @@ pub async fn update_character_class(
     Path((character_id, class_id)): Path<(Uuid, i32)>,
     ValidatedJson(payload): ValidatedJson<UpdateClassLevelRequest>,
 ) -> Result<Json<Character>> {
+    if !(1..=20).contains(&payload.level) {
+        return Err(AppError::BadRequest(
+            "Level must be between 1 and 20".into(),
+        ));
+    }
+
     verify_character_ownership(&state.db, character_id, user_id).await?;
 
     let span = tracing::info_span!("wizard_update_class_level", %character_id, %class_id);
@@ -265,7 +271,7 @@ pub async fn update_character_class(
     let result = sqlx::query!(
         r#"
         UPDATE character_classes
-        SET level = $1, subclass_id = $2
+        SET level = $1, subclass_id = COALESCE($2, subclass_id)
         WHERE character_id = $3 AND class_id = $4
         "#,
         payload.level,
