@@ -1995,14 +1995,14 @@ Roll (or record) a death saving throw for a **dying** character.
   "death_saves": { "successes": 0, "failures": 0 },
   "result": {
     "roll": 20,
-    "outcome": "CriticalSuccess",
+    "outcome": "critical_success",
     "became_stable": false,
     "died": false
   }
 }
 ```
 
-`outcome` is one of: `"CriticalSuccess"` (nat 20), `"Success"` (10–19), `"Failure"` (2–9), `"CriticalFailure"` (nat 1).
+`outcome` is one of: `"critical_success"` (nat 20), `"success"` (10–19), `"failure"` (2–9), `"critical_failure"` (nat 1).
 
 Once a character is **stable** or **dead**, further rolls return `400`.
 
