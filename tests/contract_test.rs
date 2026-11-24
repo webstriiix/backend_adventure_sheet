@@ -170,6 +170,7 @@ struct Fixtures {
     user_id: uuid::Uuid,
     cid: String,
     class_id: i32,
+    multiclass_id: i32,
     spell_id: i32,
     feat_id: i32,
     item_id: i32,
@@ -182,6 +183,7 @@ struct Fixtures {
 async fn setup_fixtures(app: &TestApp, user_id: uuid::Uuid, username: &str) -> Fixtures {
     let source_id = common::seed_source(&app.pool, "contract-src", "Contract Source").await;
     let class_id = common::seed_class(&app.pool, "ContractWizard", source_id).await;
+    let multiclass_id = common::seed_class(&app.pool, "ContractFighter", source_id).await;
     let spell_id = common::seed_spell(&app.pool, "ContractBolt", source_id, 0, "evocation").await;
     let feat_id = common::seed_feat(&app.pool, "ContractTough", source_id).await;
     // A second feat backs the DELETE case so it cannot consume the row that the
@@ -276,6 +278,7 @@ async fn setup_fixtures(app: &TestApp, user_id: uuid::Uuid, username: &str) -> F
         user_id,
         cid: cid.to_string(),
         class_id,
+        multiclass_id,
         spell_id,
         feat_id,
         item_id,
@@ -486,7 +489,7 @@ async fn build_cases(app: &TestApp, token: &str, fx: &Fixtures) -> Vec<Case> {
             "post /characters/{id}/classes",
             Method::POST,
             "classes".to_string(),
-            Some(format!(r#"{{"class_id":{}}}"#, fx.class_id)),
+            Some(format!(r#"{{"class_id":{}}}"#, fx.multiclass_id)),
             404,
         ),
         (
