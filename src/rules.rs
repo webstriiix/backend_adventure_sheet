@@ -313,6 +313,26 @@ pub fn ability_modifier(score: i32) -> i32 {
     (score - 10).div_euclid(2)
 }
 
+/// Fixed (average) HP gain per level for each die size per XPHB Chapter 2
+/// "Fixed Hit Points by Class table":
+/// d6 -> 4, d8 -> 5, d10 -> 6, d12 -> 7.
+/// Mathematical formula: die_size / 2 + 1.
+#[inline]
+pub fn fixed_hp_per_level(die_size: i32) -> i32 {
+    die_size / 2 + 1
+}
+
+/// Calculate HP gained when gaining a level per XPHB Chapter 2:
+/// "Roll that die, add your Constitution modifier to the roll, and add the total (minimum of 1)
+/// to your Hit Point maximum. Instead of rolling, you can use the fixed value shown in the
+/// Fixed Hit Points by Class table."
+///
+/// Returns gained HP (minimum 1).
+#[inline]
+pub fn calculate_level_up_hp_gain(base: i32, con_modifier: i32) -> i32 {
+    (base + con_modifier).max(1)
+}
+
 /// Hit dice entry representing total, expended, and remaining hit dice for a specific die size.
 #[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize, utoipa::ToSchema)]
 pub struct HitDieEntry {
@@ -1127,5 +1147,31 @@ mod tests {
             ),
             LifeStatus::Dead
         );
+    }
+
+    #[test]
+    fn test_fixed_hp_per_level_matches_xphb_table() {
+        // XPHB Ch 2 "Fixed Hit Points by Class" table:
+        // Sorcerer / Wizard: d6 -> 4
+        assert_eq!(fixed_hp_per_level(6), 4);
+        // Bard / Cleric / Druid / Monk / Rogue / Warlock: d8 -> 5
+        assert_eq!(fixed_hp_per_level(8), 5);
+        // Fighter / Paladin / Ranger: d10 -> 6
+        assert_eq!(fixed_hp_per_level(10), 6);
+        // Barbarian: d12 -> 7
+        assert_eq!(fixed_hp_per_level(12), 7);
+    }
+
+    #[test]
+    fn test_calculate_level_up_hp_gain_has_minimum_of_1() {
+        // Normal positive CON mod
+        assert_eq!(calculate_level_up_hp_gain(4, 2), 6);
+        // Zero CON mod
+        assert_eq!(calculate_level_up_hp_gain(5, 0), 5);
+        // Negative CON mod reducing gain
+        assert_eq!(calculate_level_up_hp_gain(4, -1), 3);
+        // Negative CON mod exceeding base: clamped to minimum of 1
+        assert_eq!(calculate_level_up_hp_gain(1, -2), 1);
+        assert_eq!(calculate_level_up_hp_gain(1, -5), 1);
     }
 }

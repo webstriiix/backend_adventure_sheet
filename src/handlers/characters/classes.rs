@@ -4,13 +4,17 @@ use crate::error::WithJsonRejection;
 use crate::{
     db::AppState,
     error::{AppError, ErrorResponse, Result},
-    models::character::{AddClassRequest, Character, CharacterClassInfo, UpdateClassLevelRequest},
+    models::character::{
+        AddClassRequest, Character, CharacterClassInfo, CharacterHitDiceResponse, LevelUpClassInfo,
+        LevelUpHpGain, LevelUpHpMethod, LevelUpRequest, LevelUpResponse, UpdateClassLevelRequest,
+    },
+    rules,
 };
 use axum::{
     Json,
     extract::{Path, State},
 };
-use tracing;
+use rand::SeedableRng;
 use uuid::Uuid;
 
 // GET /characters/:id/classes
@@ -354,4 +358,253 @@ pub async fn update_character_class(
     .await?;
 
     Ok(Json(character))
+}
+
+// POST /characters/:id/classes/:class_id/level-up
+#[utoipa::path(
+    post,
+    path = "/characters/{id}/classes/{class_id}/level-up",
+    tag = "characters",
+    summary = "Level up a character class by 1 level",
+    security(("bearerAuth" = [])),
+    params(
+        ("id" = Uuid, Path, description = "Character UUID"),
+        ("class_id" = i32, Path, description = "Class ID to level up")
+    ),
+    request_body = LevelUpRequest,
+    responses(
+        (status = 200, description = "Class leveled up successfully", body = LevelUpResponse),
+        (status = 400, description = "Bad request: level cap exceeded or invalid hp_roll/subclass", body = ErrorResponse),
+        (status = 401, description = "Unauthorized", body = ErrorResponse),
+        (status = 404, description = "Character or class not found, or subclass not found", body = ErrorResponse),
+        (status = 422, description = "Unprocessable: JSON deserialization failed"),
+        (status = 500, description = "Internal server error", body = ErrorResponse)
+    )
+)]
+pub async fn level_up_character_class(
+    AuthUser(user_id): AuthUser,
+    State(state): State<AppState>,
+    WithJsonRejection(Path((character_id, class_id))): WithJsonRejection<Path<(Uuid, i32)>>,
+    ValidatedJson(payload): ValidatedJson<LevelUpRequest>,
+) -> Result<Json<LevelUpResponse>> {
+    let mut rng = rand::rngs::StdRng::from_entropy();
+    let resp = level_up_character_class_with_rng(
+        &state,
+        user_id,
+        character_id,
+        class_id,
+        payload,
+        &mut rng,
+    )
+    .await?;
+    Ok(Json(resp))
+}
+
+pub async fn level_up_character_class_with_rng<R: rand::RngCore + Send>(
+    state: &AppState,
+    user_id: Uuid,
+    character_id: Uuid,
+    class_id: i32,
+    payload: LevelUpRequest,
+    rng: &mut R,
+) -> Result<LevelUpResponse> {
+    verify_character_ownership(&state.db, character_id, user_id).await?;
+
+    let mut tx = state.db.begin().await?;
+
+    // Lock character row
+    let char_row = sqlx::query!(
+        "SELECT id, con, max_hp, current_hp FROM characters WHERE id = $1 FOR UPDATE",
+        character_id
+    )
+    .fetch_optional(&mut *tx)
+    .await?
+    .ok_or(AppError::NotFound("Character not found".into()))?;
+
+    // Lock character class row
+    let class_row = sqlx::query!(
+        "SELECT level, subclass_id FROM character_classes WHERE character_id = $1 AND class_id = $2 FOR UPDATE",
+        character_id,
+        class_id
+    )
+    .fetch_optional(&mut *tx)
+    .await?
+    .ok_or(AppError::NotFound("Character does not have this class".into()))?;
+
+    let level_before = class_row.level;
+    let level_after = level_before + 1;
+
+    if level_after > 20 {
+        return Err(AppError::BadRequest("Class level cannot exceed 20".into()));
+    }
+
+    let current_total: i64 = sqlx::query_scalar!(
+        "SELECT COALESCE(SUM(level), 0) FROM character_classes WHERE character_id = $1",
+        character_id
+    )
+    .fetch_one(&mut *tx)
+    .await?
+    .unwrap_or(0);
+
+    if current_total + 1 > 20 {
+        return Err(AppError::BadRequest(
+            "Total character level cannot exceed 20".into(),
+        ));
+    }
+    let class_info = sqlx::query!("SELECT hit_die FROM classes WHERE id = $1", class_id)
+        .fetch_optional(&mut *tx)
+        .await?
+        .ok_or(AppError::NotFound("Class not found".into()))?;
+
+    let die_size = class_info.hit_die;
+    let con_modifier = rules::ability_modifier(char_row.con);
+
+    let (base, method_str) = match payload.hp_method {
+        LevelUpHpMethod::Average => {
+            if payload.hp_roll.is_some() {
+                return Err(AppError::BadRequest(
+                    "hp_roll is not allowed with average hp_method".into(),
+                ));
+            }
+            (rules::fixed_hp_per_level(die_size), "average".to_string())
+        }
+        LevelUpHpMethod::Roll => {
+            let roll = payload.hp_roll.ok_or_else(|| {
+                AppError::BadRequest("hp_roll is required with roll hp_method".into())
+            })?;
+            if !(1..=die_size).contains(&roll) {
+                return Err(AppError::BadRequest(format!(
+                    "hp_roll must be between 1 and {}",
+                    die_size
+                )));
+            }
+            (roll, "roll".to_string())
+        }
+        LevelUpHpMethod::Auto => {
+            if payload.hp_roll.is_some() {
+                return Err(AppError::BadRequest(
+                    "hp_roll is not allowed with auto hp_method".into(),
+                ));
+            }
+            (rules::roll_die(rng, die_size), "auto".to_string())
+        }
+    };
+
+    let gained = rules::calculate_level_up_hp_gain(base, con_modifier);
+    let new_max_hp = char_row.max_hp + gained;
+    let new_current_hp = (char_row.current_hp + gained).min(new_max_hp);
+
+    sqlx::query!(
+        "UPDATE characters SET max_hp = $1, current_hp = $2, updated_at = NOW() WHERE id = $3",
+        new_max_hp,
+        new_current_hp,
+        character_id
+    )
+    .execute(&mut *tx)
+    .await?;
+
+    // Subclass handling
+    let mut final_subclass_id = class_row.subclass_id;
+    if let Some(new_sc_id) = payload.subclass_id {
+        let sc = sqlx::query!(
+            "SELECT unlock_level FROM subclasses WHERE id = $1 AND class_id = $2",
+            new_sc_id,
+            class_id
+        )
+        .fetch_optional(&mut *tx)
+        .await?
+        .ok_or_else(|| AppError::NotFound("Subclass not found for this class".into()))?;
+
+        if level_after < sc.unlock_level {
+            return Err(AppError::BadRequest(format!(
+                "This subclass unlocks at level {}",
+                sc.unlock_level
+            )));
+        }
+        final_subclass_id = Some(new_sc_id);
+    }
+
+    sqlx::query!(
+        "UPDATE character_classes SET level = $1, subclass_id = $2 WHERE character_id = $3 AND class_id = $4",
+        level_after,
+        final_subclass_id,
+        character_id,
+        class_id
+    )
+    .execute(&mut *tx)
+    .await?;
+
+    let sc_gate_level: i32 = sqlx::query_scalar!(
+        "SELECT MIN(level) FROM class_features WHERE class_id = $1 AND is_subclass_gate = true",
+        class_id
+    )
+    .fetch_one(&mut *tx)
+    .await?
+    .unwrap_or(3);
+
+    let subclass_pending = final_subclass_id.is_none() && level_after >= sc_gate_level;
+
+    // Ensure character_hit_dice row exists for this die_size (tracking expended)
+    sqlx::query!(
+        r#"
+        INSERT INTO character_hit_dice (character_id, die_size, expended)
+        VALUES ($1, $2, 0)
+        ON CONFLICT (character_id, die_size) DO NOTHING
+        "#,
+        character_id,
+        die_size
+    )
+    .execute(&mut *tx)
+    .await?;
+
+    tx.commit().await?;
+
+    // Grant lineage spells
+    super::race_lineage::grant_lineage_spells_for_character(&state.db, character_id).await?;
+
+    // Refetch updated character
+    let character = sqlx::query_as!(
+        Character,
+        r#"
+        SELECT c.id, c.user_id, c.name, c.experience_pts, c.race_id, c.subrace_id,
+               c.background_id,
+               CASE WHEN cc.character_id IS NULL THEN NULL ELSE cc.class_id END AS class_id,
+               c.str, c.dex, c.con, c.int, c.wis, c.cha,
+               c.max_hp, c.current_hp, c.temp_hp, c.inspiration, c.notes,
+               c.death_saves_successes, c.death_saves_failures,
+               c.cp, c.sp, c.ep, c.gp, c.pp, c.created_at, c.updated_at, c.languages
+        FROM characters c
+        LEFT JOIN character_classes cc ON cc.character_id = c.id AND cc.is_primary = true
+        WHERE c.id = $1
+        "#,
+        character_id
+    )
+    .fetch_one(&state.db)
+    .await?;
+
+    let hit_dice_entries = rules::fetch_character_hit_dice(&state.db, character_id).await?;
+    let hit_dice_resp = CharacterHitDiceResponse {
+        con_modifier,
+        dice: hit_dice_entries,
+    };
+
+    Ok(LevelUpResponse {
+        character,
+        class: LevelUpClassInfo {
+            class_id,
+            level_before,
+            level_after,
+            subclass_id: final_subclass_id,
+            subclass_pending,
+        },
+        hp_gain: LevelUpHpGain {
+            method: method_str,
+            base,
+            con_modifier,
+            gained,
+            new_max_hp,
+            new_current_hp,
+        },
+        hit_dice: hit_dice_resp,
+    })
 }

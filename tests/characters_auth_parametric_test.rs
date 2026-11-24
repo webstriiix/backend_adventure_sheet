@@ -26,6 +26,10 @@ const PAYLOADS: &[(&str, &str)] = &[
     ("put /characters/{id}", r#"{"name":"Hero Updated"}"#),
     ("post /characters/{id}/classes", r#"{"class_id":1}"#),
     (
+        "post /characters/{id}/classes/{class_id}/level-up",
+        r#"{"hp_method":"average"}"#,
+    ),
+    (
         "patch /characters/{id}/classes/{class_id}",
         r#"{"level":2}"#,
     ),
@@ -191,8 +195,8 @@ async fn test_all_character_endpoints_without_token_return_401(pool: PgPool) {
     // `/characters` route that is missing here is immediately visible.
     assert_eq!(
         endpoints.len(),
-        48,
-        "Parametric test must cover exactly all 48 character routes, got {}. Endpoints: {:#?}",
+        49,
+        "Parametric test must cover exactly all 49 character routes, got {}. Endpoints: {:#?}",
         endpoints.len(),
         endpoints
     );
