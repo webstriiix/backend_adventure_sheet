@@ -120,28 +120,89 @@ fn extract_asi_levels(class_features: &Value) -> Vec<i32> {
     levels
 }
 
+const STANDARD_ABILITY_ORDER: [&str; 6] = ["str", "dex", "con", "int", "wis", "cha"];
+
+fn ability_rank(ab: &str) -> usize {
+    STANDARD_ABILITY_ORDER
+        .iter()
+        .position(|&a| a == ab)
+        .unwrap_or(usize::MAX)
+}
+
 /// Extract primary abilities from `primaryAbility` JSON.
-/// Handles both `["int"]` and `[{"int": true}]` shapes.
-fn extract_primary_ability(value: &Value) -> Vec<String> {
-    value
-        .as_array()
-        .map(|arr| {
-            arr.iter()
-                .filter_map(|v| {
-                    if let Some(s) = v.as_str() {
-                        return Some(s.to_lowercase());
+/// Preserves all mentioned abilities across objects without duplicates, sorted by standard ability order within each object.
+pub fn extract_primary_ability(value: &Value) -> Vec<String> {
+    let Some(arr) = value.as_array() else {
+        return Vec::new();
+    };
+
+    let mut result = Vec::new();
+    let mut seen = std::collections::HashSet::new();
+
+    for item in arr {
+        if let Some(s) = item.as_str() {
+            let lower = s.to_lowercase();
+            if seen.insert(lower.clone()) {
+                result.push(lower);
+            }
+        } else if let Some(obj) = item.as_object() {
+            let mut obj_abilities: Vec<String> = obj
+                .iter()
+                .filter_map(|(k, v)| {
+                    if v.as_bool() == Some(true) {
+                        Some(k.to_lowercase())
+                    } else {
+                        None
                     }
-                    if let Some(obj) = v.as_object() {
-                        return obj
-                            .iter()
-                            .find(|(_, val)| val.as_bool() == Some(true))
-                            .map(|(key, _)| key.to_lowercase());
-                    }
-                    None
                 })
-                .collect()
-        })
-        .unwrap_or_default()
+                .collect();
+            obj_abilities.sort_by_key(|a| ability_rank(a));
+            for lower in obj_abilities {
+                if seen.insert(lower.clone()) {
+                    result.push(lower);
+                }
+            }
+        }
+    }
+
+    result
+}
+
+/// Extract primary ability groups from `primaryAbility` JSON.
+/// Format: array of arrays of lowercase ability names.
+/// Each inner array represents a requirement where ALL abilities in it are required.
+/// Meeting ANY inner array satisfies the class requirement.
+/// Example:
+/// Fighter: `[{"str": true}, {"dex": true}]` -> `Some(json!([["str"], ["dex"]]))`
+/// Monk: `[{"dex": true, "wis": true}]` -> `Some(json!([["dex", "wis"]]))`
+/// Paladin: `[{"str": true, "cha": true}]` -> `Some(json!([["str", "cha"]]))`
+/// Returns None if value is null, not an array, or empty.
+pub fn extract_primary_ability_groups(value: &Value) -> Option<Value> {
+    let arr = value.as_array()?;
+    let mut groups: Vec<Vec<String>> = Vec::new();
+
+    for item in arr {
+        let mut group: Vec<String> = Vec::new();
+        if let Some(s) = item.as_str() {
+            group.push(s.to_lowercase());
+        } else if let Some(obj) = item.as_object() {
+            for (key, val) in obj {
+                if val.as_bool() == Some(true) {
+                    group.push(key.to_lowercase());
+                }
+            }
+            group.sort_by_key(|a| ability_rank(a));
+        }
+        if !group.is_empty() {
+            groups.push(group);
+        }
+    }
+
+    if groups.is_empty() {
+        None
+    } else {
+        Some(serde_json::to_value(groups).unwrap_or(Value::Null))
+    }
 }
 
 fn int_array(value: &Value) -> Vec<i32> {
@@ -168,6 +229,7 @@ pub async fn upsert_class(pool: &PgPool, cls: &Value, source_id: i32) -> anyhow:
 
     // XPHB / 2024 fields
     let primary_ability = extract_primary_ability(&cls["primaryAbility"]);
+    let primary_ability_groups = extract_primary_ability_groups(&cls["primaryAbility"]);
     let prepared_spells_progression = int_array(&cls["preparedSpellsProgression"]);
     let prepared_spells_change = cls["preparedSpellsChange"].as_str();
     let cantrip_progression = int_array(&cls["cantripProgression"]);
@@ -184,9 +246,10 @@ pub async fn upsert_class(pool: &PgPool, cls: &Value, source_id: i32) -> anyhow:
             weapon_proficiencies, armor_proficiencies,
             spell_slots, additional_spells,
             primary_ability, prepared_spells_progression, prepared_spells_change,
-            cantrip_progression, spells_known_progression_fixed, feat_progression
+            cantrip_progression, spells_known_progression_fixed, feat_progression,
+            primary_ability_groups
         )
-        VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21,$22,$23)
+        VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21,$22,$23,$24)
         ON CONFLICT (name, source_id) DO UPDATE
             SET hit_die = CASE WHEN EXCLUDED.hit_die = -1 THEN classes.hit_die ELSE EXCLUDED.hit_die END,
                 asi_levels = CASE WHEN EXCLUDED.asi_levels IS NULL THEN classes.asi_levels ELSE EXCLUDED.asi_levels END,
@@ -201,12 +264,13 @@ pub async fn upsert_class(pool: &PgPool, cls: &Value, source_id: i32) -> anyhow:
                 edition = COALESCE(EXCLUDED.edition, classes.edition),
                 spell_slots = CASE WHEN EXCLUDED.spell_slots IS NULL OR EXCLUDED.spell_slots = 'null'::jsonb THEN classes.spell_slots ELSE EXCLUDED.spell_slots END,
                 additional_spells = CASE WHEN EXCLUDED.additional_spells IS NULL OR EXCLUDED.additional_spells = 'null'::jsonb THEN classes.additional_spells ELSE EXCLUDED.additional_spells END,
-                primary_ability = CASE WHEN EXCLUDED.primary_ability IS NULL THEN classes.primary_ability ELSE EXCLUDED.primary_ability END,
+                primary_ability = CASE WHEN EXCLUDED.primary_ability IS NULL OR cardinality(EXCLUDED.primary_ability) = 0 THEN classes.primary_ability ELSE EXCLUDED.primary_ability END,
                 prepared_spells_progression = CASE WHEN EXCLUDED.prepared_spells_progression IS NULL THEN classes.prepared_spells_progression ELSE EXCLUDED.prepared_spells_progression END,
                 prepared_spells_change = COALESCE(EXCLUDED.prepared_spells_change, classes.prepared_spells_change),
                 cantrip_progression = CASE WHEN EXCLUDED.cantrip_progression IS NULL THEN classes.cantrip_progression ELSE EXCLUDED.cantrip_progression END,
                 spells_known_progression_fixed = CASE WHEN EXCLUDED.spells_known_progression_fixed IS NULL THEN classes.spells_known_progression_fixed ELSE EXCLUDED.spells_known_progression_fixed END,
-                feat_progression = CASE WHEN EXCLUDED.feat_progression IS NULL OR EXCLUDED.feat_progression = 'null'::jsonb THEN classes.feat_progression ELSE EXCLUDED.feat_progression END
+                feat_progression = CASE WHEN EXCLUDED.feat_progression IS NULL OR EXCLUDED.feat_progression = 'null'::jsonb THEN classes.feat_progression ELSE EXCLUDED.feat_progression END,
+                primary_ability_groups = CASE WHEN EXCLUDED.primary_ability_groups IS NULL OR EXCLUDED.primary_ability_groups = 'null'::jsonb THEN classes.primary_ability_groups ELSE EXCLUDED.primary_ability_groups END
         RETURNING id
         "#,
         name,
@@ -250,6 +314,7 @@ pub async fn upsert_class(pool: &PgPool, cls: &Value, source_id: i32) -> anyhow:
         &cantrip_progression,
         &spells_known_progression_fixed,
         feat_progression,
+        primary_ability_groups,
     )
     .fetch_one(pool)
     .await?;
