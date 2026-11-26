@@ -432,6 +432,8 @@ pub struct CharacterClassInfo {
 #[derive(Debug, Deserialize, utoipa::ToSchema)]
 pub struct AddClassRequest {
     pub class_id: i32,
+    #[serde(default)]
+    pub ignore_prerequisites: bool,
 }
 
 #[derive(Debug, Deserialize, utoipa::ToSchema)]

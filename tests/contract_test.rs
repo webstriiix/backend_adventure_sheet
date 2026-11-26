@@ -171,6 +171,7 @@ struct Fixtures {
     cid: String,
     class_id: i32,
     multiclass_id: i32,
+    prereq_fail_class_id: i32,
     spell_id: i32,
     feat_id: i32,
     item_id: i32,
@@ -184,6 +185,15 @@ async fn setup_fixtures(app: &TestApp, user_id: uuid::Uuid, username: &str) -> F
     let source_id = common::seed_source(&app.pool, "contract-src", "Contract Source").await;
     let class_id = common::seed_class(&app.pool, "ContractWizard", source_id).await;
     let multiclass_id = common::seed_class(&app.pool, "ContractFighter", source_id).await;
+    let prereq_fail_class_id: i32 = sqlx::query_scalar(
+        "INSERT INTO classes (name, source_id, hit_die, primary_ability_groups) VALUES ($1, $2, 8, '[[\"dex\", \"wis\"]]') \
+         ON CONFLICT (name, source_id) DO UPDATE SET hit_die = EXCLUDED.hit_die RETURNING id",
+    )
+    .bind("ContractMonkPrereq")
+    .bind(source_id)
+    .fetch_one(&app.pool)
+    .await
+    .expect("seed prereq class");
     let spell_id = common::seed_spell(&app.pool, "ContractBolt", source_id, 0, "evocation").await;
     let feat_id = common::seed_feat(&app.pool, "ContractTough", source_id).await;
     // A second feat backs the DELETE case so it cannot consume the row that the
@@ -279,6 +289,7 @@ async fn setup_fixtures(app: &TestApp, user_id: uuid::Uuid, username: &str) -> F
         cid: cid.to_string(),
         class_id,
         multiclass_id,
+        prereq_fail_class_id,
         spell_id,
         feat_id,
         item_id,
@@ -483,15 +494,18 @@ async fn build_cases(app: &TestApp, token: &str, fx: &Fixtures) -> Vec<Case> {
         );
     }
 
+    push(
+        "post /characters/{id}/classes",
+        Method::POST,
+        format!("/characters/{cid}/classes"),
+        Some(format!(r#"{{"class_id":{}}}"#, fx.multiclass_id)),
+        format!("/characters/{cid}/classes"),
+        Some(format!(r#"{{"class_id":{}}}"#, fx.prereq_fail_class_id)),
+        400,
+    );
+
     // ---------- character mutations: 200 vs 404 (unknown character) ----------
     let mutation_cases: Vec<(&str, Method, String, Option<String>, u16)> = vec![
-        (
-            "post /characters/{id}/classes",
-            Method::POST,
-            "classes".to_string(),
-            Some(format!(r#"{{"class_id":{}}}"#, fx.multiclass_id)),
-            404,
-        ),
         (
             "post /characters/{id}/classes/{class_id}/level-up",
             Method::POST,
