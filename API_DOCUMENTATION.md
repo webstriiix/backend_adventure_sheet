@@ -1030,7 +1030,7 @@ List all classes for a character, including subclass info.
 
 ### `POST /characters/{id}/classes`
 
-Add a new class to a character (Multiclassing). Validates that the character meets the ability score prerequisites for the new class.
+Add a new class to a character (Multiclassing). Validates that the character meets the ability score prerequisites (score ≥ 13) for the new class **and for all currently owned classes** per D&D 2024 / XPHB Chapter 2 rules.
 
 **Path Parameters:**
 
@@ -1041,14 +1041,21 @@ Add a new class to a character (Multiclassing). Validates that the character mee
 **Request Body:**
 ```json
 {
-  "class_id": 2
+  "class_id": 2,
+  "ignore_prerequisites": false
 }
 ```
+
+| Field | Type | Required | Description |
+|---|---|---|---|
+| `class_id` | integer | Yes | Class ID to add |
+| `ignore_prerequisites` | boolean | No | When `true`, bypasses all multiclass ability score prerequisites (for DMs who waive prerequisite rules). Total level 20 cap and duplicate class 409 rejection still apply. Default: `false`. |
 
 **Response:** `200 OK` — Updated character object.
 
 **Errors:**
-- `400` — Character does not meet multiclass requirements (e.g., requires 13 CHA).
+- `400` — Character does not meet multiclass requirements for the target class or an already-owned class (e.g. `"Fighter requires Strength 13 or Dexterity 13"` or `"Monk requires Dexterity 13 and Wisdom 13"`), or total level exceeds 20.
+- `409` — Character already has this class.
 
 ---
 

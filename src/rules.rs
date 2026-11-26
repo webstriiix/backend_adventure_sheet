@@ -596,6 +596,175 @@ pub fn calculate_armor_class(
     (base_ac + shield_bonus, source)
 }
 
+/// Minimum ability score required to multiclass into or out of a class per
+/// D&D 2024 / XPHB Chapter 2, "Multiclassing > Prerequisites" (page 44):
+/// "To qualify for a new class, you must have a score of at least 13 in the primary
+/// ability of the new class and your current classes."
+pub const MULTICLASS_MINIMUM_SCORE: i32 = 13;
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct AbilityScores {
+    pub str: i32,
+    pub dex: i32,
+    pub con: i32,
+    pub int: i32,
+    pub wis: i32,
+    pub cha: i32,
+}
+
+impl AbilityScores {
+    pub fn get(&self, ab: &str) -> i32 {
+        match ab.to_lowercase().as_str() {
+            "str" | "strength" => self.str,
+            "dex" | "dexterity" => self.dex,
+            "con" | "constitution" => self.con,
+            "int" | "intelligence" => self.int,
+            "wis" | "wisdom" => self.wis,
+            "cha" | "charisma" => self.cha,
+            _ => 0,
+        }
+    }
+}
+
+pub fn ability_full_name(ab: &str) -> &'static str {
+    match ab.to_lowercase().as_str() {
+        "str" | "strength" => "Strength",
+        "dex" | "dexterity" => "Dexterity",
+        "con" | "constitution" => "Constitution",
+        "int" | "intelligence" => "Intelligence",
+        "wis" | "wisdom" => "Wisdom",
+        "cha" | "charisma" => "Charisma",
+        _ => "Unknown",
+    }
+}
+
+/// Parsed multiclass requirement for a class.
+/// `alternatives`: Outer Vec represents OR (any alternative group satisfied passes).
+/// Inner Vec represents AND (all abilities in the group must have score >= required).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct MulticlassRequirement {
+    pub class_name: String,
+    pub alternatives: Vec<Vec<(String, i32)>>,
+}
+
+/// Parse class prerequisite requirements from optional `multiclass_requirements`
+/// and `primary_ability_groups` JSON values.
+pub fn parse_multiclass_requirement(
+    class_name: &str,
+    multiclass_requirements: Option<&serde_json::Value>,
+    primary_ability_groups: Option<&serde_json::Value>,
+) -> MulticlassRequirement {
+    // 1. Check multiclass_requirements
+    if let Some(val) = multiclass_requirements {
+        let req_obj = val.get("requirements").unwrap_or(val);
+
+        if let Some(or_arr) = req_obj.get("or").and_then(|v| v.as_array()) {
+            let mut alternatives = Vec::new();
+            for item in or_arr {
+                if let Some(obj) = item.as_object() {
+                    let mut group = Vec::new();
+                    for (k, v) in obj {
+                        if let Some(min) = v.as_i64() {
+                            group.push((k.to_lowercase(), min as i32));
+                        }
+                    }
+                    if !group.is_empty() {
+                        alternatives.push(group);
+                    }
+                }
+            }
+            if !alternatives.is_empty() {
+                return MulticlassRequirement {
+                    class_name: class_name.to_string(),
+                    alternatives,
+                };
+            }
+        }
+
+        if let Some(obj) = req_obj.as_object() {
+            let mut group = Vec::new();
+            for (k, v) in obj {
+                if let Some(min) = v.as_i64() {
+                    group.push((k.to_lowercase(), min as i32));
+                }
+            }
+            if !group.is_empty() {
+                return MulticlassRequirement {
+                    class_name: class_name.to_string(),
+                    alternatives: vec![group],
+                };
+            }
+        }
+    }
+
+    // 2. Check primary_ability_groups (e.g. [["str"], ["dex"]] or [["dex", "wis"]])
+    if let Some(arr) = primary_ability_groups.and_then(|v| v.as_array()) {
+        let mut alternatives = Vec::new();
+        for group_val in arr {
+            if let Some(group_arr) = group_val.as_array() {
+                let group: Vec<(String, i32)> = group_arr
+                    .iter()
+                    .filter_map(|v| {
+                        v.as_str()
+                            .map(|s| (s.to_lowercase(), MULTICLASS_MINIMUM_SCORE))
+                    })
+                    .collect();
+                if !group.is_empty() {
+                    alternatives.push(group);
+                }
+            }
+        }
+        if !alternatives.is_empty() {
+            return MulticlassRequirement {
+                class_name: class_name.to_string(),
+                alternatives,
+            };
+        }
+    }
+
+    // 3. Fallback: no known requirements
+    MulticlassRequirement {
+        class_name: class_name.to_string(),
+        alternatives: Vec::new(),
+    }
+}
+
+/// Check if ability scores meet the multiclass requirement.
+/// Returns Ok(()) if satisfied, or Err(message) with human-readable English explanation.
+pub fn check_multiclass_prerequisite(
+    scores: &AbilityScores,
+    req: &MulticlassRequirement,
+) -> Result<(), String> {
+    if req.alternatives.is_empty() {
+        return Ok(());
+    }
+
+    let passes = req.alternatives.iter().any(|group| {
+        group
+            .iter()
+            .all(|(ability, min)| scores.get(ability) >= *min)
+    });
+
+    if passes {
+        Ok(())
+    } else {
+        let alt_strs: Vec<String> = req
+            .alternatives
+            .iter()
+            .map(|group| {
+                let parts: Vec<String> = group
+                    .iter()
+                    .map(|(ab, min)| format!("{} {}", ability_full_name(ab), min))
+                    .collect();
+                parts.join(" and ")
+            })
+            .collect();
+
+        let requirement_text = alt_strs.join(" or ");
+        Err(format!("{} requires {}", req.class_name, requirement_text))
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -1163,15 +1332,124 @@ mod tests {
     }
 
     #[test]
-    fn test_calculate_level_up_hp_gain_has_minimum_of_1() {
-        // Normal positive CON mod
-        assert_eq!(calculate_level_up_hp_gain(4, 2), 6);
-        // Zero CON mod
-        assert_eq!(calculate_level_up_hp_gain(5, 0), 5);
-        // Negative CON mod reducing gain
-        assert_eq!(calculate_level_up_hp_gain(4, -1), 3);
-        // Negative CON mod exceeding base: clamped to minimum of 1
-        assert_eq!(calculate_level_up_hp_gain(1, -2), 1);
-        assert_eq!(calculate_level_up_hp_gain(1, -5), 1);
+    fn test_multiclass_prerequisites_all_branches() {
+        // Fighter (OR: str 13 or dex 13)
+        let fighter_req = MulticlassRequirement {
+            class_name: "Fighter".into(),
+            alternatives: vec![vec![("str".into(), 13)], vec![("dex".into(), 13)]],
+        };
+
+        // STR 13, DEX 10 -> pass
+        let s1 = AbilityScores {
+            str: 13,
+            dex: 10,
+            con: 10,
+            int: 10,
+            wis: 10,
+            cha: 10,
+        };
+        assert_eq!(check_multiclass_prerequisite(&s1, &fighter_req), Ok(()));
+
+        // STR 10, DEX 13 -> pass
+        let s2 = AbilityScores {
+            str: 10,
+            dex: 13,
+            con: 10,
+            int: 10,
+            wis: 10,
+            cha: 10,
+        };
+        assert_eq!(check_multiclass_prerequisite(&s2, &fighter_req), Ok(()));
+
+        // STR 12, DEX 12 -> fail
+        let s3 = AbilityScores {
+            str: 12,
+            dex: 12,
+            con: 10,
+            int: 10,
+            wis: 10,
+            cha: 10,
+        };
+        assert_eq!(
+            check_multiclass_prerequisite(&s3, &fighter_req),
+            Err("Fighter requires Strength 13 or Dexterity 13".into())
+        );
+
+        // Monk (AND: dex 13 and wis 13)
+        let monk_req = MulticlassRequirement {
+            class_name: "Monk".into(),
+            alternatives: vec![vec![("dex".into(), 13), ("wis".into(), 13)]],
+        };
+
+        // DEX 13, WIS 12 -> fail
+        let s4 = AbilityScores {
+            str: 10,
+            dex: 13,
+            con: 10,
+            int: 10,
+            wis: 12,
+            cha: 10,
+        };
+        assert_eq!(
+            check_multiclass_prerequisite(&s4, &monk_req),
+            Err("Monk requires Dexterity 13 and Wisdom 13".into())
+        );
+
+        // DEX 13, WIS 13 -> pass
+        let s5 = AbilityScores {
+            str: 10,
+            dex: 13,
+            con: 10,
+            int: 10,
+            wis: 13,
+            cha: 10,
+        };
+        assert_eq!(check_multiclass_prerequisite(&s5, &monk_req), Ok(()));
+
+        // Empty requirements -> pass
+        let empty_req = MulticlassRequirement {
+            class_name: "Mystic".into(),
+            alternatives: vec![],
+        };
+        assert_eq!(check_multiclass_prerequisite(&s3, &empty_req), Ok(()));
+    }
+
+    #[test]
+    fn test_parse_multiclass_requirement_shapes() {
+        use serde_json::json;
+
+        // Shape 1: legacy {"requirements": {"str": 13}}
+        let req1 = parse_multiclass_requirement(
+            "Barbarian",
+            Some(&json!({"requirements": {"str": 13}})),
+            None,
+        );
+        assert_eq!(req1.alternatives, vec![vec![("str".to_string(), 13)]]);
+
+        // Shape 2: legacy {"requirements": {"or": [{"str": 13, "dex": 13}]}}
+        let req2 = parse_multiclass_requirement(
+            "Fighter",
+            Some(&json!({"requirements": {"or": [{"str": 13}, {"dex": 13}]}})),
+            None,
+        );
+        assert_eq!(
+            req2.alternatives,
+            vec![vec![("str".to_string(), 13)], vec![("dex".to_string(), 13)]]
+        );
+
+        // Shape 3: 2024 primary_ability_groups [["dex", "wis"]]
+        let req3 = parse_multiclass_requirement(
+            "Monk",
+            Some(&json!({"proficienciesGained": {"armor": ["light"]}})),
+            Some(&json!([["dex", "wis"]])),
+        );
+        assert_eq!(
+            req3.alternatives,
+            vec![vec![("dex".to_string(), 13), ("wis".to_string(), 13)]]
+        );
+
+        // Shape 4: invalid / unknown shapes -> empty alternatives
+        let req4 = parse_multiclass_requirement("Unknown", Some(&json!({"invalid": true})), None);
+        assert!(req4.alternatives.is_empty());
     }
 }

@@ -166,37 +166,57 @@ pub async fn add_character_class(
     .await?;
 
     // Verify Prereqs
-    let target_class = sqlx::query!(
-        "SELECT multiclass_requirements FROM classes WHERE id = $1",
-        payload.class_id
-    )
-    .fetch_optional(&mut *tx)
-    .await?
-    .ok_or(AppError::NotFound("Class not found".into()))?;
+    if !payload.ignore_prerequisites {
+        let scores = rules::AbilityScores {
+            str: character.str,
+            dex: character.dex,
+            con: character.con,
+            int: character.int,
+            wis: character.wis,
+            cha: character.cha,
+        };
 
-    if let Some(reqs) = target_class.multiclass_requirements {
-        let reqs_map: std::collections::HashMap<String, i32> = serde_json::from_value(reqs)
-            .map_err(|_| {
-                AppError::Internal(anyhow::anyhow!("Failed to parse class requirements"))
-            })?;
+        // 1. Check current classes already owned by character
+        let current_classes = sqlx::query!(
+            r#"
+            SELECT c.id, c.name, c.multiclass_requirements, c.primary_ability_groups
+            FROM character_classes cc
+            JOIN classes c ON c.id = cc.class_id
+            WHERE cc.character_id = $1
+            ORDER BY cc.is_primary DESC, cc.class_id ASC
+            "#,
+            character_id
+        )
+        .fetch_all(&mut *tx)
+        .await?;
 
-        for (ability, min_score) in reqs_map {
-            let passed = match ability.as_str() {
-                "str" => character.str >= min_score,
-                "dex" => character.dex >= min_score,
-                "con" => character.con >= min_score,
-                "int" => character.int >= min_score,
-                "wis" => character.wis >= min_score,
-                "cha" => character.cha >= min_score,
-                _ => true,
-            };
-
-            if !passed {
-                return Err(AppError::BadRequest(format!(
-                    "Does not meet multiclass requirement: {} {}",
-                    ability, min_score
-                )));
+        for c in current_classes {
+            let req = rules::parse_multiclass_requirement(
+                &c.name,
+                c.multiclass_requirements.as_ref(),
+                c.primary_ability_groups.as_ref(),
+            );
+            if let Err(msg) = rules::check_multiclass_prerequisite(&scores, &req) {
+                return Err(AppError::BadRequest(msg));
             }
+        }
+
+        // 2. Check target class
+        let target_class = sqlx::query!(
+            "SELECT name, multiclass_requirements, primary_ability_groups FROM classes WHERE id = $1",
+            payload.class_id
+        )
+        .fetch_optional(&mut *tx)
+        .await?
+        .ok_or(AppError::NotFound("Class not found".into()))?;
+
+        let target_req = rules::parse_multiclass_requirement(
+            &target_class.name,
+            target_class.multiclass_requirements.as_ref(),
+            target_class.primary_ability_groups.as_ref(),
+        );
+        if let Err(msg) = rules::check_multiclass_prerequisite(&scores, &target_req) {
+            return Err(AppError::BadRequest(msg));
         }
     }
 
