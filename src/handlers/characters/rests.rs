@@ -209,6 +209,20 @@ pub async fn short_rest_with_rng<R: rand::RngCore + Send>(
         .await?;
     }
 
+    // Pact Magic slots recover on a short rest.
+    // Source: adventure_sheet_json/data/class/class-warlock.json, XPHB
+    // "Pact Magic > Spell Slots": "You regain all expended Pact Magic spell
+    // slots when you finish a Short Rest or Long Rest."
+    // Regular spell slots are not restored by a short rest; per
+    // adventure_sheet_json/data/book/book-xphb.json Chapter 7 "Spell Slots",
+    // "Finishing a Long Rest restores any expended spell slots."
+    sqlx::query!(
+        "UPDATE character_pact_slots SET expended = 0 WHERE character_id = $1",
+        character_id
+    )
+    .execute(&mut *tx)
+    .await?;
+
     tx.commit().await?;
 
     let character = sqlx::query_as!(
@@ -299,6 +313,14 @@ pub async fn long_rest(
 
     sqlx::query!(
         "UPDATE character_spell_slots SET expended = 0 WHERE character_id = $1",
+        character_id
+    )
+    .execute(&mut *tx)
+    .await?;
+
+    // Pact Magic slots also recover on a long rest.
+    sqlx::query!(
+        "UPDATE character_pact_slots SET expended = 0 WHERE character_id = $1",
         character_id
     )
     .execute(&mut *tx)
