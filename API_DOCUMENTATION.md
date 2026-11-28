@@ -1681,6 +1681,52 @@ Update expended spell slots for a specific spell level.
 
 ---
 
+### `GET /characters/{id}/spellcasting/slots`
+
+Get the full spell slot picture for a character: how many slots each spell level has, how many are expended, and the Pact Magic slots.
+
+Unlike `GET /characters/{id}/spell-slots`, this endpoint reports the **maximum** for each level, so a client can show "2 of 4 remaining".
+
+**Which table applies:**
+- `"none"` — the character has no regular spellcasting class.
+- `"class"` — a single spellcasting class; its own class slot table applies.
+- `"multiclass"` — two or more regular spellcasting classes; the combined *Multiclass Spellcaster* table applies and `caster_level` holds the combined caster level.
+
+Pact Magic (Warlock) is tracked separately and never contributes to `caster_level`; it appears only in `pact_magic`. A Warlock and a Wizard therefore keep independent slot pools.
+
+**Path Parameters:**
+
+| Param | Type | Description |
+|---|---|---|
+| `id` | UUID | Character ID |
+
+**Response:** `200 OK`
+```json
+{
+  "table": "class",
+  "caster_level": 3,
+  "slots": [
+    { "level": 1, "max": 4, "expended": 1, "remaining": 3 },
+    { "level": 2, "max": 2, "expended": 0, "remaining": 2 }
+  ],
+  "pact_magic": null
+}
+```
+
+| Field | Type | Description |
+|---|---|---|
+| `table` | string | `"none"`, `"class"` or `"multiclass"` |
+| `caster_level` | integer \| null | Combined caster level for the multiclass table; `null` when not applicable or not computable |
+| `slots` | array | Only spell levels that have at least one slot, in ascending order |
+| `pact_magic` | object \| null | Pact Magic slots: `class_id`, `slot_level`, `max`, `expended`, `remaining` |
+
+**Errors:**
+- `400 Bad Request` — Malformed UUID.
+- `401 Unauthorized` — Missing or invalid bearer token.
+- `404 Not Found` — Character not found, or it belongs to another user.
+
+---
+
 ### `GET /characters/{id}/hit-dice`
 
 Get character hit dice breakdown (total, expended, remaining) and Constitution modifier.
@@ -2216,6 +2262,7 @@ X-Admin-Token: <admin token>
 | `GET` | `/characters/{id}/spell-slots` | Yes | List expended spell slots |
 | `GET` | `/characters/{id}/spell-slots/{level}` | Yes | Get expended spell slot by level |
 | `PATCH` | `/characters/{id}/spell-slots/{level}` | Yes | Update expended spell slots |
+| `GET` | `/characters/{id}/spellcasting/slots` | Yes | Get spell slot maximums, expended counts and Pact Magic |
 | `PATCH` | `/characters/{id}/hit-dice/{size}` | Yes | Update expended hit dice |
 | `PATCH` | `/characters/{id}/features/{feat_id}` | Yes | Update feature uses |
 | `PATCH` | `/characters/{id}/resources/{resource_name}` | Yes | Update generic resource pool uses |

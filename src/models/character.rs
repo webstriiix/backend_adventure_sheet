@@ -367,6 +367,53 @@ pub struct UpdateSpellSlot {
     pub expended: i32,
 }
 
+/// Which spell slot table applies to a character.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, utoipa::ToSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum SpellSlotTableKind {
+    /// The character has no regular spellcasting class.
+    None,
+    /// A single spellcasting class: its own class table applies.
+    Class,
+    /// Two or more spellcasting classes: the combined Multiclass Spellcaster
+    /// table applies.
+    Multiclass,
+}
+
+/// One spell level with its maximum, expended and remaining slot count.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, utoipa::ToSchema)]
+pub struct SpellSlotLevelInfo {
+    pub level: i32,
+    pub max: i32,
+    pub expended: i32,
+    pub remaining: i32,
+}
+
+/// Pact Magic slots, tracked separately from regular spell slots.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, utoipa::ToSchema)]
+pub struct PactMagicInfo {
+    pub class_id: i32,
+    pub slot_level: i32,
+    pub max: i32,
+    pub expended: i32,
+    pub remaining: i32,
+}
+
+/// Full spell slot picture for a character.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, utoipa::ToSchema)]
+pub struct SpellcastingSlotsResponse {
+    pub table: SpellSlotTableKind,
+    pub caster_level: Option<i32>,
+    pub slots: Vec<SpellSlotLevelInfo>,
+    pub pact_magic: Option<PactMagicInfo>,
+}
+
+/// Body for updating Pact Magic expended slots.
+#[derive(Debug, Clone, Deserialize, utoipa::ToSchema)]
+pub struct UpdatePactSlotsRequest {
+    pub expended: i32,
+}
+
 #[derive(Debug, Deserialize, utoipa::ToSchema)]
 pub struct UpdateHitDice {
     pub expended: i32,

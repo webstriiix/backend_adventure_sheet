@@ -155,6 +155,7 @@ fn build_openapi_router(state: &AppState) -> OpenApiRouter<AppState> {
             characters::get_spell_slot,
             characters::update_spell_slots
         ))
+        .routes(routes!(characters::get_spellcasting_slots))
         .routes(routes!(
             characters::get_hit_dice,
             characters::update_hit_dice
