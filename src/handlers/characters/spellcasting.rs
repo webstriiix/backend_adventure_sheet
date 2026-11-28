@@ -258,6 +258,74 @@ pub async fn get_spellcasting_slots(
     Ok(Json(resp))
 }
 
+/// Maximum number of slots for one spell level of a character.
+///
+/// Returns `None` when the maximum cannot be determined, for example when the
+/// character has no spellcasting class or when a class has a caster
+/// progression that cannot be weighed for the combined table.
+pub(super) async fn max_slots_for_level(
+    state: &AppState,
+    character_id: Uuid,
+    spell_level: i32,
+) -> Result<Option<i32>> {
+    if !(1..=9).contains(&spell_level) {
+        return Ok(Some(0));
+    }
+
+    let classes = load_caster_classes(&state.db, character_id).await?;
+
+    let mut regular: Vec<&CasterClass> = Vec::new();
+    for c in &classes {
+        match rules::caster_progression_from_label(c.caster_progression.as_deref()) {
+            Some(rules::CasterProgression::Pact) => {}
+            Some(_) => regular.push(c),
+            None => {
+                tracing::warn!(
+                    character_id = %character_id,
+                    class_id = c.class_id,
+                    caster_progression = ?c.caster_progression,
+                    "cannot determine caster level contribution; \
+                     spell slot maximum is unavailable"
+                );
+                return Ok(None);
+            }
+        }
+    }
+
+    let max_by_level = match regular.len() {
+        0 => return Ok(Some(0)),
+        1 => {
+            let c = regular[0];
+            let slots = c.spell_slots.as_deref().unwrap_or(&[]);
+            rules::single_class_slots(slots, c.level)
+        }
+        _ => {
+            let mut total = 0;
+            for c in &regular {
+                let p = rules::caster_progression_from_label(c.caster_progression.as_deref());
+                match p {
+                    Some(p) => total += rules::caster_level_contribution(p, c.level),
+                    None => return Ok(None),
+                }
+            }
+            match rules::multiclass_slots(total) {
+                Some(slots) => slots,
+                None => {
+                    tracing::warn!(
+                        character_id = %character_id,
+                        caster_level = total,
+                        "combined caster level is outside 1..=20; \
+                         spell slot maximum is unavailable"
+                    );
+                    return Ok(None);
+                }
+            }
+        }
+    };
+
+    Ok(Some(max_by_level[spell_level as usize - 1]))
+}
+
 /// Maximum Pact Magic slots for a character, or an error when the character
 /// has no Pact Magic class.
 pub(super) async fn pact_magic_max(
@@ -268,10 +336,9 @@ pub(super) async fn pact_magic_max(
     for c in &classes {
         if rules::caster_progression_from_label(c.caster_progression.as_deref())
             == Some(rules::CasterProgression::Pact)
+            && let Some((max, slot_level)) = rules::pact_magic_slots(&c.class_table, c.level)
         {
-            if let Some((max, slot_level)) = rules::pact_magic_slots(&c.class_table, c.level) {
-                return Ok((c.class_id, slot_level, max));
-            }
+            return Ok((c.class_id, slot_level, max));
         }
     }
     Err(AppError::BadRequest(

@@ -892,12 +892,7 @@ pub fn multiclass_slots(caster_level: i32) -> Option<Vec<i32>> {
     if !(1..=20).contains(&caster_level) {
         return None;
     }
-    Some(
-        MULTICLASS_SPELL_SLOTS[caster_level as usize - 1]
-            .iter()
-            .copied()
-            .collect(),
-    )
+    Some(MULTICLASS_SPELL_SLOTS[caster_level as usize - 1].to_vec())
 }
 
 /// Pact Magic slots for a Warlock class level.
