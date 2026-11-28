@@ -52,6 +52,10 @@ const PAYLOADS: &[(&str, &str)] = &[
         r#"{"expended":1}"#,
     ),
     (
+        "patch /characters/{id}/spellcasting/pact-slots",
+        r#"{"expended":1}"#,
+    ),
+    (
         "patch /characters/{id}/hit-dice/{size}",
         r#"{"expended":1}"#,
     ),
