@@ -1663,6 +1663,8 @@ Get the expended spell slot status for a specific spell level.
 
 Update expended spell slots for a specific spell level.
 
+The value must stay within `0..=max`, where `max` is the number of slots the character has at that level. A level the character has no slots for returns `400`. When the maximum cannot be computed (for example the character has no spellcasting class), the range check is skipped.
+
 **Path Parameters:**
 
 | Param | Type | Description |
@@ -1678,6 +1680,9 @@ Update expended spell slots for a specific spell level.
 ```
 
 **Response:** `200 OK` — Updated character spell slot object.
+
+**Errors:**
+- `400 Bad Request` — `expended` is negative, exceeds the maximum for that level, or the character has no slots at that level.
 
 ---
 

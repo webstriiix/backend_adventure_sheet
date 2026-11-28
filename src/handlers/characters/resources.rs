@@ -207,7 +207,7 @@ pub async fn get_spell_slot(
     request_body = UpdateSpellSlot,
     responses(
         (status = 200, description = "Updated spell slot expended count", body = CharacterSpellSlot),
-        (status = 400, description = "Bad request: invalid input", body = ErrorResponse),
+        (status = 400, description = "Bad request: expended out of range, or the character has no slots at that level", body = ErrorResponse),
         (status = 401, description = "Unauthorized", body = ErrorResponse),
         (status = 404, description = "Character not found, or it belongs to another user", body = ErrorResponse),
         (status = 422, description = "Unprocessable: JSON deserialization failed"),
@@ -221,6 +221,27 @@ pub async fn update_spell_slots(
     ValidatedJson(payload): ValidatedJson<UpdateSpellSlot>,
 ) -> Result<Json<CharacterSpellSlot>> {
     verify_character_ownership(&state.db, character_id, user_id).await?;
+
+    // Validate the expended count against the character's spell slot maximum
+    // for that level. When the maximum cannot be computed the check is skipped.
+    if let Some(max) = super::spellcasting::max_slots_for_level(&state, character_id, level).await?
+    {
+        if max <= 0 {
+            return Err(AppError::BadRequest(format!(
+                "Character has no level {} spell slots",
+                level
+            )));
+        }
+        if payload.expended < 0 {
+            return Err(AppError::BadRequest("expended cannot be negative".into()));
+        }
+        if payload.expended > max {
+            return Err(AppError::BadRequest(format!(
+                "expended cannot exceed the maximum of {} level {} spell slots",
+                max, level
+            )));
+        }
+    }
 
     let row = sqlx::query_as!(
         CharacterSpellSlot,
