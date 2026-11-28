@@ -172,6 +172,7 @@ struct Fixtures {
     class_id: i32,
     multiclass_id: i32,
     prereq_fail_class_id: i32,
+    pact_class_id: i32,
     spell_id: i32,
     feat_id: i32,
     item_id: i32,
@@ -194,6 +195,20 @@ async fn setup_fixtures(app: &TestApp, user_id: uuid::Uuid, username: &str) -> F
     .fetch_one(&app.pool)
     .await
     .expect("seed prereq class");
+    // A Pact Magic class backs the PATCH pact-slots case.
+    let pact_class_id: i32 = sqlx::query_scalar(
+        "INSERT INTO classes (name, source_id, hit_die, caster_progression, class_table) \
+         VALUES ($1, $2, 10, 'pact', $3::jsonb) \
+         ON CONFLICT (name, source_id) DO UPDATE SET class_table = EXCLUDED.class_table RETURNING id",
+    )
+    .bind("ContractWarlock")
+    .bind(source_id)
+    .bind(
+        r#"[{"rows":[[1,2,2,1,1],[3,2,3,2,1],[3,2,4,2,2],[3,3,5,2,2],[5,3,6,2,3],[5,3,7,2,3],[6,3,8,2,4],[6,3,9,2,4],[7,3,10,2,5],[7,4,10,2,5],[7,4,11,3,5],[8,4,11,3,5],[8,4,12,3,5],[8,4,12,3,5],[9,4,13,3,5],[9,4,13,3,5],[9,4,14,4,5],[10,4,14,4,5],[10,4,15,4,5],[10,4,15,4,5]]}]"#,
+    )
+    .fetch_one(&app.pool)
+    .await
+    .expect("seed pact class");
     let spell_id = common::seed_spell(&app.pool, "ContractBolt", source_id, 0, "evocation").await;
     let feat_id = common::seed_feat(&app.pool, "ContractTough", source_id).await;
     // A second feat backs the DELETE case so it cannot consume the row that the
@@ -290,6 +305,7 @@ async fn setup_fixtures(app: &TestApp, user_id: uuid::Uuid, username: &str) -> F
         class_id,
         multiclass_id,
         prereq_fail_class_id,
+        pact_class_id,
         spell_id,
         feat_id,
         item_id,
@@ -460,6 +476,28 @@ async fn build_cases(app: &TestApp, token: &str, fx: &Fixtures) -> Vec<Case> {
         "/characters/00000000-0000-0000-0000-0000000000ff".into(),
         None,
         404,
+    );
+
+    // The Pact Magic PATCH needs a character that actually owns a Pact Magic
+    // class, so it gets its own character.
+    let pact_character = common::create_test_character(&app.pool, fx.user_id, "PactHolder").await;
+    sqlx::query(
+        "INSERT INTO character_classes (character_id, class_id, level, is_primary) \
+         VALUES ($1, $2, 3, true) ON CONFLICT (character_id, class_id) DO NOTHING",
+    )
+    .bind(pact_character)
+    .bind(fx.pact_class_id)
+    .execute(&app.pool)
+    .await
+    .expect("link pact class");
+    push(
+        "patch /characters/{id}/spellcasting/pact-slots",
+        Method::PATCH,
+        format!("/characters/{pact_character}/spellcasting/pact-slots"),
+        Some(r#"{"expended":1}"#.to_string()),
+        format!("/characters/{pact_character}/spellcasting/pact-slots"),
+        Some(r#"{"expended":99}"#.to_string()),
+        400,
     );
 
     // ---------- character sub-resource reads: 200 vs 404 (unknown character) ----------

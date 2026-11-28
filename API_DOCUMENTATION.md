@@ -1727,6 +1727,38 @@ Pact Magic (Warlock) is tracked separately and never contributes to `caster_leve
 
 ---
 
+### `PATCH /characters/{id}/spellcasting/pact-slots`
+
+Update the number of expended Pact Magic slots.
+
+Pact Magic slots are tracked separately from regular spell slots, so this endpoint only touches the Pact Magic pool. The value must stay within `0..=max`, where `max` comes from the character's Warlock class table.
+
+**Path Parameters:**
+
+| Param | Type | Description |
+|---|---|---|
+| `id` | UUID | Character ID |
+
+**Request Body:**
+```json
+{
+  "expended": 1
+}
+```
+
+| Field | Type | Required | Description |
+|---|---|---|---|
+| `expended` | integer | Yes | Number of expended Pact Magic slots, `0..=max` |
+
+**Response:** `200 OK` — The same shape as `GET /characters/{id}/spellcasting/slots`.
+
+**Errors:**
+- `400 Bad Request` — Character does not have Pact Magic, or `expended` is outside `0..=max`.
+- `401 Unauthorized` — Missing or invalid bearer token.
+- `404 Not Found` — Character not found, or it belongs to another user.
+
+---
+
 ### `GET /characters/{id}/hit-dice`
 
 Get character hit dice breakdown (total, expended, remaining) and Constitution modifier.
@@ -2263,6 +2295,7 @@ X-Admin-Token: <admin token>
 | `GET` | `/characters/{id}/spell-slots/{level}` | Yes | Get expended spell slot by level |
 | `PATCH` | `/characters/{id}/spell-slots/{level}` | Yes | Update expended spell slots |
 | `GET` | `/characters/{id}/spellcasting/slots` | Yes | Get spell slot maximums, expended counts and Pact Magic |
+| `PATCH` | `/characters/{id}/spellcasting/pact-slots` | Yes | Update expended Pact Magic slots |
 | `PATCH` | `/characters/{id}/hit-dice/{size}` | Yes | Update expended hit dice |
 | `PATCH` | `/characters/{id}/features/{feat_id}` | Yes | Update feature uses |
 | `PATCH` | `/characters/{id}/resources/{resource_name}` | Yes | Update generic resource pool uses |

@@ -1,8 +1,9 @@
 use super::{AuthUser, verify_character_ownership};
 use crate::db::AppState;
-use crate::error::{AppError, ErrorResponse, Result};
+use crate::error::{AppError, ErrorResponse, Result, ValidatedJson};
 use crate::models::character::{
     PactMagicInfo, SpellSlotLevelInfo, SpellSlotTableKind, SpellcastingSlotsResponse,
+    UpdatePactSlotsRequest,
 };
 use crate::rules;
 use axum::{
@@ -276,4 +277,73 @@ pub(super) async fn pact_magic_max(
     Err(AppError::BadRequest(
         "Character does not have Pact Magic".into(),
     ))
+}
+
+// PATCH /characters/:id/spellcasting/pact-slots
+#[utoipa::path(
+    patch,
+    path = "/characters/{id}/spellcasting/pact-slots",
+    tag = "characters",
+    summary = "Update expended Pact Magic spell slots for a character",
+    security(("bearerAuth" = [])),
+    params(
+        ("id" = Uuid, Path, description = "Character UUID")
+    ),
+    request_body = UpdatePactSlotsRequest,
+    responses(
+        (status = 200, description = "Pact Magic slots updated", body = SpellcastingSlotsResponse),
+        (status = 400, description = "Bad request: character has no Pact Magic, or expended out of range", body = ErrorResponse),
+        (status = 401, description = "Unauthorized", body = ErrorResponse),
+        (status = 404, description = "Character not found, or it belongs to another user", body = ErrorResponse),
+        (status = 422, description = "Unprocessable: JSON deserialization failed"),
+        (status = 500, description = "Internal server error", body = ErrorResponse)
+    )
+)]
+pub async fn update_pact_slots(
+    AuthUser(user_id): AuthUser,
+    State(state): State<AppState>,
+    Path(character_id): Path<Uuid>,
+    ValidatedJson(payload): ValidatedJson<UpdatePactSlotsRequest>,
+) -> Result<Json<SpellcastingSlotsResponse>> {
+    verify_character_ownership(&state.db, character_id, user_id).await?;
+
+    let (_class_id, _slot_level, max) = pact_magic_max(&state, character_id).await?;
+
+    if payload.expended < 0 {
+        return Err(AppError::BadRequest("expended cannot be negative".into()));
+    }
+    if payload.expended > max {
+        return Err(AppError::BadRequest(format!(
+            "expended cannot exceed the maximum of {} Pact Magic slots",
+            max
+        )));
+    }
+
+    let mut tx = state.db.begin().await?;
+
+    // Lock the character row.
+    sqlx::query!(
+        "SELECT id FROM characters WHERE id = $1 FOR UPDATE",
+        character_id
+    )
+    .fetch_optional(&mut *tx)
+    .await?
+    .ok_or(AppError::NotFound("Character not found".into()))?;
+
+    sqlx::query!(
+        r#"
+        INSERT INTO character_pact_slots (character_id, expended)
+        VALUES ($1, $2)
+        ON CONFLICT (character_id) DO UPDATE SET expended = $2
+        "#,
+        character_id,
+        payload.expended
+    )
+    .execute(&mut *tx)
+    .await?;
+
+    tx.commit().await?;
+
+    let resp = build_slots_response(&state, character_id).await?;
+    Ok(Json(resp))
 }
