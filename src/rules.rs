@@ -638,6 +638,17 @@ pub fn ability_full_name(ab: &str) -> &'static str {
     }
 }
 
+/// Standard D&D ability order, used to keep prerequisite alternatives and
+/// error messages in a stable, non-random order.
+const STANDARD_ABILITY_ORDER: [&str; 6] = ["str", "dex", "con", "int", "wis", "cha"];
+
+fn ability_rank(ab: &str) -> usize {
+    STANDARD_ABILITY_ORDER
+        .iter()
+        .position(|&a| a == ab)
+        .unwrap_or(usize::MAX)
+}
+
 /// Parsed multiclass requirement for a class.
 /// `alternatives`: Outer Vec represents OR (any alternative group satisfied passes).
 /// Inner Vec represents AND (all abilities in the group must have score >= required).
@@ -658,18 +669,19 @@ pub fn parse_multiclass_requirement(
     if let Some(val) = multiclass_requirements {
         let req_obj = val.get("requirements").unwrap_or(val);
 
+        // An "or" array lists alternatives. Every key inside every object of the
+        // array is its own alternative (PHB 2014 Fighter: "Strength 13 or Dexterity 13"),
+        // so `{"or": [{"dex": 13, "str": 13}]}` yields [[dex 13], [str 13]].
         if let Some(or_arr) = req_obj.get("or").and_then(|v| v.as_array()) {
             let mut alternatives = Vec::new();
             for item in or_arr {
                 if let Some(obj) = item.as_object() {
-                    let mut group = Vec::new();
-                    for (k, v) in obj {
+                    let mut keys: Vec<(&String, &serde_json::Value)> = obj.iter().collect();
+                    keys.sort_by_key(|(k, _)| ability_rank(k));
+                    for (k, v) in keys {
                         if let Some(min) = v.as_i64() {
-                            group.push((k.to_lowercase(), min as i32));
+                            alternatives.push(vec![(k.to_lowercase(), min as i32)]);
                         }
-                    }
-                    if !group.is_empty() {
-                        alternatives.push(group);
                     }
                 }
             }
@@ -1426,14 +1438,42 @@ mod tests {
         );
         assert_eq!(req1.alternatives, vec![vec![("str".to_string(), 13)]]);
 
-        // Shape 2: legacy {"requirements": {"or": [{"str": 13, "dex": 13}]}}
+        // Shape 2: legacy {"requirements": {"or": [{"dex": 13, "str": 13}]}}
+        // Every key inside every object of the "or" array is its own alternative,
+        // so a single object holding two keys still means "Dex 13 OR Str 13"
+        // (PHB 2014 Fighter: "Strength 13 or Dexterity 13").
         let req2 = parse_multiclass_requirement(
+            "Fighter",
+            Some(&json!({"requirements": {"or": [{"dex": 13, "str": 13}]}})),
+            None,
+        );
+        assert_eq!(
+            req2.alternatives,
+            vec![vec![("str".to_string(), 13)], vec![("dex".to_string(), 13)]]
+        );
+
+        // Shape 2b: the exact JSON shape stored for Fighter in the dev database.
+        let req2b = parse_multiclass_requirement(
+            "Fighter",
+            Some(&json!({
+                "requirements": {"or": [{"dex": 13, "str": 13}]},
+                "proficienciesGained": {"armor": ["light"]}
+            })),
+            None,
+        );
+        assert_eq!(
+            req2b.alternatives,
+            vec![vec![("str".to_string(), 13)], vec![("dex".to_string(), 13)]]
+        );
+
+        // Shape 2c: two separate objects in the "or" array stay two alternatives.
+        let req2c = parse_multiclass_requirement(
             "Fighter",
             Some(&json!({"requirements": {"or": [{"str": 13}, {"dex": 13}]}})),
             None,
         );
         assert_eq!(
-            req2.alternatives,
+            req2c.alternatives,
             vec![vec![("str".to_string(), 13)], vec![("dex".to_string(), 13)]]
         );
 

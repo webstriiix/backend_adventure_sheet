@@ -243,6 +243,119 @@ async fn test_multiclass_prerequisites_fighter_or_condition(pool: PgPool) {
 }
 
 #[sqlx::test(migrations = "./migrations")]
+async fn test_multiclass_prerequisites_fighter_phb_or_shape(pool: PgPool) {
+    let app = TestApp::new(pool);
+    let (user_id, token) = create_test_user(&app.pool, "fighter_phb", TEST_JWT_SECRET).await;
+
+    let source_id = sqlx::query_scalar!(
+        "INSERT INTO sources (slug, full_name) VALUES ('PHB_F', 'Player Handbook 2014') RETURNING id"
+    )
+    .fetch_one(&app.pool)
+    .await
+    .unwrap();
+
+    // Exact JSON shape stored for Fighter (PHB) in the dev database:
+    // one object inside "or" holding two keys.
+    let fighter_phb_json = json!({
+        "requirements": {"or": [{"dex": 13, "str": 13}]},
+        "proficienciesGained": {"armor": ["light", "medium", "shield"], "weapons": ["simple", "martial"]}
+    });
+
+    sqlx::query!(
+        "INSERT INTO classes (id, name, source_id, hit_die, multiclass_requirements) VALUES
+         (80, 'Cleric', $1, 8, '{}'),
+         (81, 'Fighter', $1, 10, $2) ON CONFLICT (id) DO NOTHING",
+        source_id,
+        fighter_phb_json
+    )
+    .execute(&app.pool)
+    .await
+    .unwrap();
+
+    // 1. STR 13, DEX 10 -> passes (Strength 13 satisfies the requirement)
+    let c1 = create_test_character(&app.pool, user_id, "PhbFighter1").await;
+    sqlx::query!("UPDATE characters SET str = 13, dex = 10 WHERE id = $1", c1)
+        .execute(&app.pool)
+        .await
+        .unwrap();
+    sqlx::query!(
+        "INSERT INTO character_classes (character_id, class_id, level, is_primary) VALUES ($1, 80, 1, true)",
+        c1
+    )
+    .execute(&app.pool)
+    .await
+    .unwrap();
+
+    let req1 = Request::builder()
+        .method("POST")
+        .uri(format!("/characters/{}/classes", c1))
+        .header("Authorization", format!("Bearer {}", token))
+        .header("Content-Type", "application/json")
+        .body(Body::from(json!({ "class_id": 81 }).to_string()))
+        .unwrap();
+    let resp1 = app.router.clone().oneshot(req1).await.unwrap();
+    assert_eq!(resp1.status(), StatusCode::OK);
+
+    // 2. STR 10, DEX 13 -> passes (Dexterity 13 satisfies the requirement)
+    let c2 = create_test_character(&app.pool, user_id, "PhbFighter2").await;
+    sqlx::query!("UPDATE characters SET str = 10, dex = 13 WHERE id = $1", c2)
+        .execute(&app.pool)
+        .await
+        .unwrap();
+    sqlx::query!(
+        "INSERT INTO character_classes (character_id, class_id, level, is_primary) VALUES ($1, 80, 1, true)",
+        c2
+    )
+    .execute(&app.pool)
+    .await
+    .unwrap();
+
+    let req2 = Request::builder()
+        .method("POST")
+        .uri(format!("/characters/{}/classes", c2))
+        .header("Authorization", format!("Bearer {}", token))
+        .header("Content-Type", "application/json")
+        .body(Body::from(json!({ "class_id": 81 }).to_string()))
+        .unwrap();
+    let resp2 = app.router.clone().oneshot(req2).await.unwrap();
+    assert_eq!(resp2.status(), StatusCode::OK);
+
+    // 3. STR 12, DEX 12 -> rejected 400
+    let c3 = create_test_character(&app.pool, user_id, "PhbFighter3").await;
+    sqlx::query!("UPDATE characters SET str = 12, dex = 12 WHERE id = $1", c3)
+        .execute(&app.pool)
+        .await
+        .unwrap();
+    sqlx::query!(
+        "INSERT INTO character_classes (character_id, class_id, level, is_primary) VALUES ($1, 80, 1, true)",
+        c3
+    )
+    .execute(&app.pool)
+    .await
+    .unwrap();
+
+    let req3 = Request::builder()
+        .method("POST")
+        .uri(format!("/characters/{}/classes", c3))
+        .header("Authorization", format!("Bearer {}", token))
+        .header("Content-Type", "application/json")
+        .body(Body::from(json!({ "class_id": 81 }).to_string()))
+        .unwrap();
+    let resp3 = app.router.oneshot(req3).await.unwrap();
+    assert_eq!(resp3.status(), StatusCode::BAD_REQUEST);
+    let bytes = axum::body::to_bytes(resp3.into_body(), usize::MAX)
+        .await
+        .unwrap();
+    let err_body: serde_json::Value = serde_json::from_slice(&bytes).unwrap();
+    println!("=== FIGHTER_PHB_400_MESSAGE ===");
+    println!("{}", err_body["error"].as_str().unwrap());
+    assert_eq!(
+        err_body["error"],
+        "Fighter requires Strength 13 or Dexterity 13"
+    );
+}
+
+#[sqlx::test(migrations = "./migrations")]
 async fn test_multiclass_prerequisites_monk_and_condition(pool: PgPool) {
     let app = TestApp::new(pool);
     let (user_id, token) = create_test_user(&app.pool, "monk_user", TEST_JWT_SECRET).await;
