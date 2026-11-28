@@ -805,12 +805,9 @@ pub enum CasterProgression {
 /// Map the `classes.caster_progression` column value to a [`CasterProgression`].
 ///
 /// The column stores the 5etools `casterProgression` label. `full`, `1/2` and
-/// `pact` map directly. The `artificer` label is used both by the Artificer
-/// (whose multiclass spell slot rule is not defined in any book in this repo)
-/// and by the XPHB Paladin and Ranger, which the XPHB book explicitly calls
-/// half casters for multiclassing; the label therefore carries no usable
-/// multiclass weight and is reported as `None` so callers can skip
-/// enforcement instead of guessing.
+/// `pact` map directly. The `artificer` label cannot be resolved from the
+/// label alone because it is used by the XPHB Paladin and Ranger as well as
+/// by the Artificer; use [`caster_progression_for_class`] for that label.
 pub fn caster_progression_from_label(label: Option<&str>) -> Option<CasterProgression> {
     match label {
         Some("full") => Some(CasterProgression::Full),
@@ -821,15 +818,90 @@ pub fn caster_progression_from_label(label: Option<&str>) -> Option<CasterProgre
     }
 }
 
+/// Resolve the caster category of a class from its label and its name.
+///
+/// The `artificer` label needs the class name to be resolved. It is used by:
+///
+/// - **Paladin (XPHB) and Ranger (XPHB)**, which the XPHB book calls half
+///   casters for multiclassing: "Half your levels (round up) in the Paladin
+///   and Ranger classes" (book-xphb.json, Chapter 2, Multiclassing > Class
+///   Features > Spellcasting > Spell Slots, id `116`). Their own slot tables
+///   start at level 1, unlike the 2014 Paladin and Ranger which start at
+///   level 2.
+/// - **Artificer (TCE, EFA) and Spellcaster Sidekick (TCE)**, for which no
+///   multiclass spell slot rule exists in any book in this repository, so they
+///   stay unresolved and are skipped by the caller.
+///
+/// The Paladin and Ranger case is a technical decision: the label is a 5etools
+/// artifact and the rule book text is the authority for the half caster
+/// weight.
+pub fn caster_progression_for_class(
+    label: Option<&str>,
+    class_name: &str,
+) -> Option<CasterProgression> {
+    if label == Some("artificer") {
+        return match class_name {
+            "Paladin" | "Ranger" => Some(CasterProgression::Half),
+            _ => None,
+        };
+    }
+    caster_progression_from_label(label)
+}
+
+/// How half caster levels are rounded when computing the combined caster level.
+///
+/// XPHB 2024 (book-xphb.json, Chapter 2, Multiclassing > Class Features >
+/// Spellcasting > Spell Slots, id `116`):
+/// > "Half your levels (round up) in the Paladin and Ranger classes"
+///
+/// PHB 2014 (book-phb.json, Multiclassing > Class Features > Spellcasting >
+/// Spell Slots, id `0ff`):
+/// > "half your levels (rounded down) in the paladin and ranger classes"
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum HalfCasterRounding {
+    /// 2024 rules: round up.
+    RoundUp,
+    /// 2014 rules: round down.
+    RoundDown,
+}
+
+/// Half caster rounding that applies to a class, decided by its source.
+///
+/// The 2014 Player's Handbook rounds half caster levels down, the 2024 Player's
+/// Handbook rounds them up. The combined Multiclass Spellcaster table itself
+/// is identical in both books, only the rounding differs. Other sources follow
+/// the 2024 rules, which are the target content of this project.
+pub fn half_caster_rounding_from_source(source_slug: Option<&str>) -> HalfCasterRounding {
+    match source_slug {
+        Some("PHB") => HalfCasterRounding::RoundDown,
+        _ => HalfCasterRounding::RoundUp,
+    }
+}
+
 /// Contribution of one class to the combined caster level.
 ///
 /// Pact Magic classes contribute nothing. Half casters contribute
-/// `ceil(level / 2)` (XPHB: "Half your levels (round up)"). Third casters
-/// contribute `floor(level / 3)` (XPHB: "One third ... (round down)").
+/// `ceil(level / 2)` under the 2024 rules and `floor(level / 2)` under the
+/// 2014 rules; use [`caster_level_contribution_with_rounding`] when the class
+/// source is known. Third casters contribute `floor(level / 3)` (XPHB: "One
+/// third ... (round down)").
 pub fn caster_level_contribution(progression: CasterProgression, class_level: i32) -> i32 {
+    caster_level_contribution_with_rounding(progression, class_level, HalfCasterRounding::RoundUp)
+}
+
+/// Contribution of one class to the combined caster level, with an explicit
+/// half caster rounding.
+pub fn caster_level_contribution_with_rounding(
+    progression: CasterProgression,
+    class_level: i32,
+    rounding: HalfCasterRounding,
+) -> i32 {
     match progression {
         CasterProgression::Full => class_level,
-        CasterProgression::Half => class_level.div_euclid(2) + (class_level % 2),
+        CasterProgression::Half => match rounding {
+            HalfCasterRounding::RoundUp => class_level.div_euclid(2) + (class_level % 2),
+            HalfCasterRounding::RoundDown => class_level.div_euclid(2),
+        },
         CasterProgression::Third => class_level / 3,
         CasterProgression::Pact => 0,
     }
@@ -1700,10 +1772,120 @@ mod tests {
             caster_progression_from_label(Some("pact")),
             Some(CasterProgression::Pact)
         );
-        // The "artificer" label carries no usable multiclass weight in this repo.
+        // The "artificer" label carries no usable multiclass weight on its own.
         assert_eq!(caster_progression_from_label(Some("artificer")), None);
         assert_eq!(caster_progression_from_label(None), None);
         assert_eq!(caster_progression_from_label(Some("")), None);
+    }
+
+    #[test]
+    fn test_caster_progression_for_class_resolves_artificer_label() {
+        // The XPHB Paladin and Ranger are half casters: book-xphb.json
+        // Chapter 2, Multiclassing > Class Features > Spellcasting > Spell Slots
+        // (id 116): "Half your levels (round up) in the Paladin and Ranger classes".
+        assert_eq!(
+            caster_progression_for_class(Some("artificer"), "Paladin"),
+            Some(CasterProgression::Half)
+        );
+        assert_eq!(
+            caster_progression_for_class(Some("artificer"), "Ranger"),
+            Some(CasterProgression::Half)
+        );
+        // The Artificer has no multiclass spell slot rule in this repo's data.
+        assert_eq!(
+            caster_progression_for_class(Some("artificer"), "Artificer"),
+            None
+        );
+        assert_eq!(
+            caster_progression_for_class(Some("artificer"), "Spellcaster Sidekick"),
+            None
+        );
+        // Other labels do not depend on the class name.
+        assert_eq!(
+            caster_progression_for_class(Some("full"), "Wizard"),
+            Some(CasterProgression::Full)
+        );
+        assert_eq!(
+            caster_progression_for_class(Some("1/2"), "Paladin"),
+            Some(CasterProgression::Half)
+        );
+        assert_eq!(
+            caster_progression_for_class(Some("pact"), "Warlock"),
+            Some(CasterProgression::Pact)
+        );
+    }
+
+    #[test]
+    fn test_half_caster_rounding_by_source() {
+        // PHB 2014, Multiclassing > Class Features > Spellcasting > Spell Slots
+        // (id 0ff): "half your levels (rounded down) in the paladin and ranger classes"
+        assert_eq!(
+            half_caster_rounding_from_source(Some("PHB")),
+            HalfCasterRounding::RoundDown
+        );
+        // XPHB 2024, same section (id 116): "Half your levels (round up) ..."
+        assert_eq!(
+            half_caster_rounding_from_source(Some("XPHB")),
+            HalfCasterRounding::RoundUp
+        );
+        assert_eq!(
+            half_caster_rounding_from_source(None),
+            HalfCasterRounding::RoundUp
+        );
+    }
+
+    #[test]
+    fn test_caster_level_contribution_with_rounding() {
+        // 2024 rounds up: 1 -> 1, 2 -> 1, 3 -> 2, 4 -> 2, 5 -> 3
+        assert_eq!(
+            caster_level_contribution_with_rounding(
+                CasterProgression::Half,
+                1,
+                HalfCasterRounding::RoundUp
+            ),
+            1
+        );
+        assert_eq!(
+            caster_level_contribution_with_rounding(
+                CasterProgression::Half,
+                3,
+                HalfCasterRounding::RoundUp
+            ),
+            2
+        );
+        assert_eq!(
+            caster_level_contribution_with_rounding(
+                CasterProgression::Half,
+                5,
+                HalfCasterRounding::RoundUp
+            ),
+            3
+        );
+        // 2014 rounds down: 1 -> 0, 2 -> 1, 3 -> 1, 4 -> 2, 5 -> 2
+        assert_eq!(
+            caster_level_contribution_with_rounding(
+                CasterProgression::Half,
+                1,
+                HalfCasterRounding::RoundDown
+            ),
+            0
+        );
+        assert_eq!(
+            caster_level_contribution_with_rounding(
+                CasterProgression::Half,
+                3,
+                HalfCasterRounding::RoundDown
+            ),
+            1
+        );
+        assert_eq!(
+            caster_level_contribution_with_rounding(
+                CasterProgression::Half,
+                5,
+                HalfCasterRounding::RoundDown
+            ),
+            2
+        );
     }
 
     #[test]

@@ -16,19 +16,35 @@ use uuid::Uuid;
 /// A class the character owns, with the data needed to compute spell slots.
 struct CasterClass {
     class_id: i32,
+    class_name: String,
+    source_slug: Option<String>,
     level: i32,
     caster_progression: Option<String>,
     spell_slots: Option<Vec<Vec<i32>>>,
     class_table: Vec<Value>,
 }
 
+impl CasterClass {
+    /// The caster category of this class, resolved from its label and name.
+    fn progression(&self) -> Option<rules::CasterProgression> {
+        rules::caster_progression_for_class(self.caster_progression.as_deref(), &self.class_name)
+    }
+
+    /// How half caster levels of this class are rounded.
+    fn half_rounding(&self) -> rules::HalfCasterRounding {
+        rules::half_caster_rounding_from_source(self.source_slug.as_deref())
+    }
+}
+
 /// Load the character's classes together with their spellcasting data.
 async fn load_caster_classes(pool: &sqlx::PgPool, character_id: Uuid) -> Result<Vec<CasterClass>> {
     let rows = sqlx::query!(
         r#"
-        SELECT c.id AS class_id, cc.level, c.caster_progression, c.spell_slots, c.class_table
+        SELECT c.id AS class_id, c.name AS class_name, src.slug AS source_slug,
+               cc.level, c.caster_progression, c.spell_slots, c.class_table
         FROM character_classes cc
         JOIN classes c ON c.id = cc.class_id
+        JOIN sources src ON src.id = c.source_id
         WHERE cc.character_id = $1
         ORDER BY cc.is_primary DESC, cc.class_id ASC
         "#,
@@ -59,6 +75,8 @@ async fn load_caster_classes(pool: &sqlx::PgPool, character_id: Uuid) -> Result<
             let class_table = r.class_table.as_array().cloned().unwrap_or_default();
             CasterClass {
                 class_id: r.class_id,
+                class_name: r.class_name,
+                source_slug: Some(r.source_slug),
                 level: r.level,
                 caster_progression: r.caster_progression,
                 spell_slots,
@@ -102,28 +120,31 @@ async fn build_slots_response(
     .unwrap_or(0);
 
     // Split the classes into regular casters and Pact Magic classes.
+    //
+    // A class is a regular caster when it carries its own spell slot table
+    // (`classes.spell_slots` is not null). The `caster_progression` label is
+    // only needed to weigh a class in the *combined* multiclass table, so a
+    // class with an unresolvable label still contributes its own slots when it
+    // is the only caster.
     let mut regular: Vec<&CasterClass> = Vec::new();
     let mut pact: Option<&CasterClass> = None;
     for c in &classes {
-        match rules::caster_progression_from_label(c.caster_progression.as_deref()) {
-            Some(rules::CasterProgression::Pact) => {
-                // A character has at most one Pact Magic class in practice;
-                // the first one wins.
-                if pact.is_none() {
-                    pact = Some(c);
-                }
+        if c.progression() == Some(rules::CasterProgression::Pact) {
+            // A character has at most one Pact Magic class in practice;
+            // the first one wins.
+            if pact.is_none() {
+                pact = Some(c);
             }
-            Some(_) => regular.push(c),
-            None => {
-                if c.caster_progression.as_deref() == Some("artificer") {
-                    tracing::warn!(
-                        character_id = %character_id,
-                        class_id = c.class_id,
-                        "class has an ambiguous caster_progression label; \
-                         skipping it for spell slot calculation"
-                    );
-                }
-            }
+        } else if c.spell_slots.is_some() {
+            regular.push(c);
+        } else if c.caster_progression.as_deref() == Some("artificer") {
+            tracing::warn!(
+                character_id = %character_id,
+                class_id = c.class_id,
+                class_name = %c.class_name,
+                "class has no multiclass spell slot rule in the repo data; \
+                 skipping it for spell slot calculation"
+            );
         }
     }
 
@@ -163,11 +184,13 @@ async fn build_slots_response(
             let mut total = 0;
             let mut unknown = false;
             for c in &regular {
-                let progression =
-                    rules::caster_progression_from_label(c.caster_progression.as_deref());
-                match progression {
+                match c.progression() {
                     Some(p) => {
-                        total += rules::caster_level_contribution(p, c.level);
+                        total += rules::caster_level_contribution_with_rounding(
+                            p,
+                            c.level,
+                            c.half_rounding(),
+                        );
                     }
                     None => {
                         tracing::warn!(
@@ -276,20 +299,22 @@ pub(super) async fn max_slots_for_level(
 
     let mut regular: Vec<&CasterClass> = Vec::new();
     for c in &classes {
-        match rules::caster_progression_from_label(c.caster_progression.as_deref()) {
-            Some(rules::CasterProgression::Pact) => {}
-            Some(_) => regular.push(c),
-            None => {
-                tracing::warn!(
-                    character_id = %character_id,
-                    class_id = c.class_id,
-                    caster_progression = ?c.caster_progression,
-                    "cannot determine caster level contribution; \
-                     spell slot maximum is unavailable"
-                );
-                return Ok(None);
-            }
+        if c.progression() == Some(rules::CasterProgression::Pact) {
+            continue;
         }
+        if c.spell_slots.is_some() {
+            regular.push(c);
+            continue;
+        }
+        tracing::warn!(
+            character_id = %character_id,
+            class_id = c.class_id,
+            class_name = %c.class_name,
+            caster_progression = ?c.caster_progression,
+            "cannot determine caster level contribution; \
+             spell slot maximum is unavailable"
+        );
+        return Ok(None);
     }
 
     let max_by_level = match regular.len() {
@@ -302,9 +327,14 @@ pub(super) async fn max_slots_for_level(
         _ => {
             let mut total = 0;
             for c in &regular {
-                let p = rules::caster_progression_from_label(c.caster_progression.as_deref());
-                match p {
-                    Some(p) => total += rules::caster_level_contribution(p, c.level),
+                match c.progression() {
+                    Some(p) => {
+                        total += rules::caster_level_contribution_with_rounding(
+                            p,
+                            c.level,
+                            c.half_rounding(),
+                        );
+                    }
                     None => return Ok(None),
                 }
             }
@@ -334,8 +364,7 @@ pub(super) async fn pact_magic_max(
 ) -> Result<(i32, i32, i32)> {
     let classes = load_caster_classes(&state.db, character_id).await?;
     for c in &classes {
-        if rules::caster_progression_from_label(c.caster_progression.as_deref())
-            == Some(rules::CasterProgression::Pact)
+        if c.progression() == Some(rules::CasterProgression::Pact)
             && let Some((max, slot_level)) = rules::pact_magic_slots(&c.class_table, c.level)
         {
             return Ok((c.class_id, slot_level, max));
