@@ -777,6 +777,151 @@ pub fn check_multiclass_prerequisite(
     }
 }
 
+// ── Spell slots ──────────────────────────────────────────────────────────────
+
+/// How a class contributes to the combined caster level used for the
+/// Multiclass Spellcaster table.
+///
+/// Source: `adventure_sheet_json/data/book/book-xphb.json`, Chapter 2,
+/// *Multiclassing > Class Features > Spellcasting > Spell Slots* (id `116`):
+/// > "You determine your available spell slots by adding together the following:
+/// > All your levels in the Bard, Cleric, Druid, Sorcerer, and Wizard classes
+/// > Half your levels (round up) in the Paladin and Ranger classes
+/// > One third of your Fighter or Rogue levels (round down) if you have the
+/// > Eldritch Knight or Arcane Trickster subclass."
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum CasterProgression {
+    /// Counts every level toward the combined caster level.
+    Full,
+    /// Counts half the levels, rounded up.
+    Half,
+    /// Pact Magic class: contributes no levels to the combined caster level.
+    Pact,
+    /// Third caster (Eldritch Knight / Arcane Trickster): one third of levels,
+    /// rounded down.
+    Third,
+}
+
+/// Map the `classes.caster_progression` column value to a [`CasterProgression`].
+///
+/// The column stores the 5etools `casterProgression` label. `full`, `1/2` and
+/// `pact` map directly. The `artificer` label is used both by the Artificer
+/// (whose multiclass spell slot rule is not defined in any book in this repo)
+/// and by the XPHB Paladin and Ranger, which the XPHB book explicitly calls
+/// half casters for multiclassing; the label therefore carries no usable
+/// multiclass weight and is reported as `None` so callers can skip
+/// enforcement instead of guessing.
+pub fn caster_progression_from_label(label: Option<&str>) -> Option<CasterProgression> {
+    match label {
+        Some("full") => Some(CasterProgression::Full),
+        Some("1/2") => Some(CasterProgression::Half),
+        Some("pact") => Some(CasterProgression::Pact),
+        Some("artificer") => None,
+        _ => None,
+    }
+}
+
+/// Contribution of one class to the combined caster level.
+///
+/// Pact Magic classes contribute nothing. Half casters contribute
+/// `ceil(level / 2)` (XPHB: "Half your levels (round up)"). Third casters
+/// contribute `floor(level / 3)` (XPHB: "One third ... (round down)").
+pub fn caster_level_contribution(progression: CasterProgression, class_level: i32) -> i32 {
+    match progression {
+        CasterProgression::Full => class_level,
+        CasterProgression::Half => class_level.div_euclid(2) + (class_level % 2),
+        CasterProgression::Third => class_level / 3,
+        CasterProgression::Pact => 0,
+    }
+}
+
+/// "Multiclass Spellcaster: Spell Slots per Spell Level" from
+/// `adventure_sheet_json/data/book/book-xphb.json`, Chapter 2,
+/// *Multiclassing > Class Features > Spellcasting > Spellcasting* (id `113`).
+/// Row index is the combined caster level minus one; each row lists the number
+/// of slots for spell levels 1 through 9.
+pub const MULTICLASS_SPELL_SLOTS: [[i32; 9]; 20] = [
+    [2, 0, 0, 0, 0, 0, 0, 0, 0], // level 1
+    [3, 0, 0, 0, 0, 0, 0, 0, 0], // level 2
+    [4, 2, 0, 0, 0, 0, 0, 0, 0], // level 3
+    [4, 3, 0, 0, 0, 0, 0, 0, 0], // level 4
+    [4, 3, 2, 0, 0, 0, 0, 0, 0], // level 5
+    [4, 3, 3, 0, 0, 0, 0, 0, 0], // level 6
+    [4, 3, 3, 1, 0, 0, 0, 0, 0], // level 7
+    [4, 3, 3, 2, 0, 0, 0, 0, 0], // level 8
+    [4, 3, 3, 3, 1, 0, 0, 0, 0], // level 9
+    [4, 3, 3, 3, 2, 0, 0, 0, 0], // level 10
+    [4, 3, 3, 3, 2, 1, 0, 0, 0], // level 11
+    [4, 3, 3, 3, 2, 1, 0, 0, 0], // level 12
+    [4, 3, 3, 3, 2, 1, 1, 0, 0], // level 13
+    [4, 3, 3, 3, 2, 1, 1, 0, 0], // level 14
+    [4, 3, 3, 3, 2, 1, 1, 1, 0], // level 15
+    [4, 3, 3, 3, 2, 1, 1, 1, 0], // level 16
+    [4, 3, 3, 3, 2, 1, 1, 1, 1], // level 17
+    [4, 3, 3, 3, 3, 1, 1, 1, 1], // level 18
+    [4, 3, 3, 3, 3, 2, 1, 1, 1], // level 19
+    [4, 3, 3, 3, 3, 2, 2, 1, 1], // level 20
+];
+
+/// Maximum number of slots per spell level for a single class.
+///
+/// `spell_slots` is the class's own `rowsSpellProgression` table: an array
+/// indexed by class level minus one, where each entry lists the number of
+/// slots for spell levels 1 through 9.
+pub fn single_class_slots(spell_slots: &[Vec<i32>], class_level: i32) -> Vec<i32> {
+    if class_level < 1 {
+        return vec![0; 9];
+    }
+    match spell_slots.get(class_level as usize - 1) {
+        Some(row) => {
+            let mut out = vec![0i32; 9];
+            for (i, v) in row.iter().take(9).enumerate() {
+                out[i] = *v;
+            }
+            out
+        }
+        None => vec![0; 9],
+    }
+}
+
+/// Maximum number of slots per spell level for a combined caster level,
+/// looked up in the Multiclass Spellcaster table.
+///
+/// Returns `None` when the combined caster level is outside 1..=20.
+pub fn multiclass_slots(caster_level: i32) -> Option<Vec<i32>> {
+    if !(1..=20).contains(&caster_level) {
+        return None;
+    }
+    Some(
+        MULTICLASS_SPELL_SLOTS[caster_level as usize - 1]
+            .iter()
+            .copied()
+            .collect(),
+    )
+}
+
+/// Pact Magic slots for a Warlock class level.
+///
+/// Read from the Warlock Features table `class_table`, whose rows are indexed
+/// by class level minus one and whose columns are
+/// `[Invocations, Cantrips, Prepared Spells, Spell Slots, Slot Level]`.
+/// All Pact Magic slots of a Warlock share one slot level.
+///
+/// Source: `adventure_sheet_json/data/class/class-warlock.json`, XPHB
+/// `classTableGroups` row columns "Spell Slots" and "Slot Level".
+pub fn pact_magic_slots(class_table: &[serde_json::Value], class_level: i32) -> Option<(i32, i32)> {
+    if class_level < 1 {
+        return None;
+    }
+    let group = class_table.first()?;
+    let rows = group.get("rows")?.as_array()?;
+    let row = rows.get(class_level as usize - 1)?.as_array()?;
+    // Columns: [Invocations, Cantrips, Prepared Spells, Spell Slots, Slot Level]
+    let max = row.get(3)?.as_i64()? as i32;
+    let slot_level = row.get(4)?.as_i64()? as i32;
+    Some((max, slot_level))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -1491,5 +1636,146 @@ mod tests {
         // Shape 4: invalid / unknown shapes -> empty alternatives
         let req4 = parse_multiclass_requirement("Unknown", Some(&json!({"invalid": true})), None);
         assert!(req4.alternatives.is_empty());
+    }
+
+    // ── Spell slot rules ──────────────────────────────────────────────────────
+
+    #[test]
+    fn test_multiclass_spell_slots_table_samples() {
+        // Values copied from the "Multiclass Spellcaster: Spell Slots per Spell
+        // Level" table in adventure_sheet_json/data/book/book-xphb.json
+        // (Chapter 2, Multiclassing > Class Features > Spellcasting, id 113).
+        assert_eq!(
+            multiclass_slots(1).unwrap(),
+            vec![2, 0, 0, 0, 0, 0, 0, 0, 0]
+        );
+        assert_eq!(
+            multiclass_slots(5).unwrap(),
+            vec![4, 3, 2, 0, 0, 0, 0, 0, 0]
+        );
+        assert_eq!(
+            multiclass_slots(11).unwrap(),
+            vec![4, 3, 3, 3, 2, 1, 0, 0, 0]
+        );
+        assert_eq!(
+            multiclass_slots(20).unwrap(),
+            vec![4, 3, 3, 3, 3, 2, 2, 1, 1]
+        );
+
+        // Out of range
+        assert!(multiclass_slots(0).is_none());
+        assert!(multiclass_slots(21).is_none());
+    }
+
+    #[test]
+    fn test_caster_level_contribution_rounding() {
+        // XPHB: "Half your levels (round up) in the Paladin and Ranger classes"
+        assert_eq!(caster_level_contribution(CasterProgression::Half, 1), 1);
+        assert_eq!(caster_level_contribution(CasterProgression::Half, 2), 1);
+        assert_eq!(caster_level_contribution(CasterProgression::Half, 3), 2);
+        assert_eq!(caster_level_contribution(CasterProgression::Half, 4), 2);
+        assert_eq!(caster_level_contribution(CasterProgression::Half, 5), 3);
+
+        // Full casters count every level
+        assert_eq!(caster_level_contribution(CasterProgression::Full, 5), 5);
+
+        // Third casters: "One third of your Fighter or Rogue levels (round down)"
+        assert_eq!(caster_level_contribution(CasterProgression::Third, 1), 0);
+        assert_eq!(caster_level_contribution(CasterProgression::Third, 2), 0);
+        assert_eq!(caster_level_contribution(CasterProgression::Third, 3), 1);
+        assert_eq!(caster_level_contribution(CasterProgression::Third, 4), 1);
+        assert_eq!(caster_level_contribution(CasterProgression::Third, 5), 1);
+        assert_eq!(caster_level_contribution(CasterProgression::Third, 6), 2);
+
+        // Pact Magic classes contribute nothing to the combined caster level
+        assert_eq!(caster_level_contribution(CasterProgression::Pact, 10), 0);
+    }
+
+    #[test]
+    fn test_caster_progression_label_mapping() {
+        assert_eq!(
+            caster_progression_from_label(Some("full")),
+            Some(CasterProgression::Full)
+        );
+        assert_eq!(
+            caster_progression_from_label(Some("1/2")),
+            Some(CasterProgression::Half)
+        );
+        assert_eq!(
+            caster_progression_from_label(Some("pact")),
+            Some(CasterProgression::Pact)
+        );
+        // The "artificer" label carries no usable multiclass weight in this repo.
+        assert_eq!(caster_progression_from_label(Some("artificer")), None);
+        assert_eq!(caster_progression_from_label(None), None);
+        assert_eq!(caster_progression_from_label(Some("")), None);
+    }
+
+    #[test]
+    fn test_single_class_slots_uses_class_level_index() {
+        // Wizard (XPHB) rowsSpellProgression, from the dev database:
+        // level 1 -> [2,0,0,0,0,0,0,0,0], level 3 -> [4,2,0,0,0,0,0,0,0]
+        let wizard: Vec<Vec<i32>> = vec![
+            vec![2, 0, 0, 0, 0, 0, 0, 0, 0],
+            vec![3, 0, 0, 0, 0, 0, 0, 0, 0],
+            vec![4, 2, 0, 0, 0, 0, 0, 0, 0],
+        ];
+        assert_eq!(
+            single_class_slots(&wizard, 1),
+            vec![2, 0, 0, 0, 0, 0, 0, 0, 0]
+        );
+        assert_eq!(
+            single_class_slots(&wizard, 3),
+            vec![4, 2, 0, 0, 0, 0, 0, 0, 0]
+        );
+        // Level beyond the table -> no slots
+        assert_eq!(single_class_slots(&wizard, 9), vec![0; 9]);
+        // Level below 1 -> no slots
+        assert_eq!(single_class_slots(&wizard, 0), vec![0; 9]);
+    }
+
+    #[test]
+    fn test_pact_magic_slots_from_warlock_class_table() {
+        // Warlock (XPHB) class table rows, columns
+        // [Invocations, Cantrips, Prepared Spells, Spell Slots, Slot Level],
+        // copied from adventure_sheet_json/data/class/class-warlock.json.
+        let rows: Vec<serde_json::Value> = vec![
+            serde_json::json!([1, 2, 2, 1, 1]),
+            serde_json::json!([3, 2, 3, 2, 1]),
+            serde_json::json!([3, 2, 4, 2, 2]),
+            serde_json::json!([3, 3, 5, 2, 2]),
+            serde_json::json!([5, 3, 6, 2, 3]),
+            serde_json::json!([5, 3, 7, 2, 3]),
+            serde_json::json!([6, 3, 8, 2, 4]),
+            serde_json::json!([6, 3, 9, 2, 4]),
+            serde_json::json!([7, 3, 10, 2, 5]),
+            serde_json::json!([7, 4, 10, 2, 5]),
+            serde_json::json!([7, 4, 11, 3, 5]),
+            serde_json::json!([8, 4, 11, 3, 5]),
+            serde_json::json!([8, 4, 12, 3, 5]),
+            serde_json::json!([8, 4, 12, 3, 5]),
+            serde_json::json!([9, 4, 13, 3, 5]),
+            serde_json::json!([9, 4, 13, 3, 5]),
+            serde_json::json!([9, 4, 14, 4, 5]),
+            serde_json::json!([10, 4, 14, 4, 5]),
+            serde_json::json!([10, 4, 15, 4, 5]),
+            serde_json::json!([10, 4, 15, 4, 5]),
+        ];
+        let class_table = vec![serde_json::json!({ "rows": rows })];
+
+        // level 1: 1 slot of slot level 1
+        assert_eq!(pact_magic_slots(&class_table, 1), Some((1, 1)));
+        // level 2: 2 slots of slot level 1
+        assert_eq!(pact_magic_slots(&class_table, 2), Some((2, 1)));
+        // level 3: 2 slots of slot level 2
+        assert_eq!(pact_magic_slots(&class_table, 3), Some((2, 2)));
+        // level 11: 3 slots of slot level 5
+        assert_eq!(pact_magic_slots(&class_table, 11), Some((3, 5)));
+        // level 17: 4 slots of slot level 5
+        assert_eq!(pact_magic_slots(&class_table, 17), Some((4, 5)));
+
+        // Out of range
+        assert_eq!(pact_magic_slots(&class_table, 0), None);
+        assert_eq!(pact_magic_slots(&class_table, 21), None);
     }
 }
