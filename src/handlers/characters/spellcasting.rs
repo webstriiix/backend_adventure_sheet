@@ -1,0 +1,279 @@
+use super::{AuthUser, verify_character_ownership};
+use crate::db::AppState;
+use crate::error::{AppError, ErrorResponse, Result};
+use crate::models::character::{
+    PactMagicInfo, SpellSlotLevelInfo, SpellSlotTableKind, SpellcastingSlotsResponse,
+};
+use crate::rules;
+use axum::{
+    Json,
+    extract::{Path, State},
+};
+use serde_json::Value;
+use uuid::Uuid;
+
+/// A class the character owns, with the data needed to compute spell slots.
+struct CasterClass {
+    class_id: i32,
+    level: i32,
+    caster_progression: Option<String>,
+    spell_slots: Option<Vec<Vec<i32>>>,
+    class_table: Vec<Value>,
+}
+
+/// Load the character's classes together with their spellcasting data.
+async fn load_caster_classes(pool: &sqlx::PgPool, character_id: Uuid) -> Result<Vec<CasterClass>> {
+    let rows = sqlx::query!(
+        r#"
+        SELECT c.id AS class_id, cc.level, c.caster_progression, c.spell_slots, c.class_table
+        FROM character_classes cc
+        JOIN classes c ON c.id = cc.class_id
+        WHERE cc.character_id = $1
+        ORDER BY cc.is_primary DESC, cc.class_id ASC
+        "#,
+        character_id
+    )
+    .fetch_all(pool)
+    .await?;
+
+    Ok(rows
+        .into_iter()
+        .map(|r| {
+            let spell_slots = r.spell_slots.and_then(|v| {
+                v.as_array().map(|arr| {
+                    arr.iter()
+                        .map(|row| {
+                            row.as_array()
+                                .map(|cells| {
+                                    cells
+                                        .iter()
+                                        .map(|c| c.as_i64().unwrap_or(0) as i32)
+                                        .collect::<Vec<i32>>()
+                                })
+                                .unwrap_or_default()
+                        })
+                        .collect::<Vec<Vec<i32>>>()
+                })
+            });
+            let class_table = r.class_table.as_array().cloned().unwrap_or_default();
+            CasterClass {
+                class_id: r.class_id,
+                level: r.level,
+                caster_progression: r.caster_progression,
+                spell_slots,
+                class_table,
+            }
+        })
+        .collect())
+}
+
+/// Compute the full spell slot picture for a character.
+///
+/// `table` is `"none"` when the character has no regular spellcasting class,
+/// `"class"` for a single one and `"multiclass"` when two or more regular
+/// spellcasting classes are present.
+async fn build_slots_response(
+    state: &AppState,
+    character_id: Uuid,
+) -> Result<SpellcastingSlotsResponse> {
+    let classes = load_caster_classes(&state.db, character_id).await?;
+
+    // Expended regular slots, keyed by spell level.
+    let expended_rows = sqlx::query!(
+        "SELECT slot_level, expended FROM character_spell_slots WHERE character_id = $1",
+        character_id
+    )
+    .fetch_all(&state.db)
+    .await?;
+    let mut expended_by_level: std::collections::HashMap<i32, i32> =
+        std::collections::HashMap::new();
+    for r in expended_rows {
+        expended_by_level.insert(r.slot_level, r.expended);
+    }
+
+    // Expended Pact Magic slots.
+    let pact_expended: i32 = sqlx::query_scalar!(
+        "SELECT expended FROM character_pact_slots WHERE character_id = $1",
+        character_id
+    )
+    .fetch_optional(&state.db)
+    .await?
+    .unwrap_or(0);
+
+    // Split the classes into regular casters and Pact Magic classes.
+    let mut regular: Vec<&CasterClass> = Vec::new();
+    let mut pact: Option<&CasterClass> = None;
+    for c in &classes {
+        match rules::caster_progression_from_label(c.caster_progression.as_deref()) {
+            Some(rules::CasterProgression::Pact) => {
+                // A character has at most one Pact Magic class in practice;
+                // the first one wins.
+                if pact.is_none() {
+                    pact = Some(c);
+                }
+            }
+            Some(_) => regular.push(c),
+            None => {
+                if c.caster_progression.as_deref() == Some("artificer") {
+                    tracing::warn!(
+                        character_id = %character_id,
+                        class_id = c.class_id,
+                        "class has an ambiguous caster_progression label; \
+                         skipping it for spell slot calculation"
+                    );
+                }
+            }
+        }
+    }
+
+    // Pact Magic block.
+    let pact_magic = match pact {
+        Some(c) => match rules::pact_magic_slots(&c.class_table, c.level) {
+            Some((max, slot_level)) => {
+                let expended = pact_expended.min(max);
+                Some(PactMagicInfo {
+                    class_id: c.class_id,
+                    slot_level,
+                    max,
+                    expended,
+                    remaining: max - expended,
+                })
+            }
+            None => None,
+        },
+        None => None,
+    };
+
+    // Regular slots.
+    let (table_kind, caster_level, max_by_level) = match regular.len() {
+        0 => (SpellSlotTableKind::None, None, vec![0i32; 9]),
+        1 => {
+            let c = regular[0];
+            let slots = c.spell_slots.as_deref().unwrap_or(&[]);
+            (
+                SpellSlotTableKind::Class,
+                Some(c.level),
+                rules::single_class_slots(slots, c.level),
+            )
+        }
+        _ => {
+            // Combined caster level per XPHB Chapter 2, Multiclassing >
+            // Class Features > Spellcasting > Spell Slots (id 116).
+            let mut total = 0;
+            let mut unknown = false;
+            for c in &regular {
+                let progression =
+                    rules::caster_progression_from_label(c.caster_progression.as_deref());
+                match progression {
+                    Some(p) => {
+                        total += rules::caster_level_contribution(p, c.level);
+                    }
+                    None => {
+                        tracing::warn!(
+                            character_id = %character_id,
+                            class_id = c.class_id,
+                            caster_progression = ?c.caster_progression,
+                            "cannot determine caster level contribution; \
+                             combined spell slot table is unavailable"
+                        );
+                        unknown = true;
+                    }
+                }
+            }
+
+            if unknown {
+                // The combined level cannot be computed, so no slots are
+                // reported. The caller still learns that the character is a
+                // multiclass caster.
+                (SpellSlotTableKind::Multiclass, None, vec![0i32; 9])
+            } else {
+                match rules::multiclass_slots(total) {
+                    Some(slots) => (SpellSlotTableKind::Multiclass, Some(total), slots),
+                    None => {
+                        tracing::warn!(
+                            character_id = %character_id,
+                            caster_level = total,
+                            "combined caster level is outside 1..=20; \
+                             combined spell slot table is unavailable"
+                        );
+                        (SpellSlotTableKind::Multiclass, None, vec![0i32; 9])
+                    }
+                }
+            }
+        }
+    };
+
+    let mut slots = Vec::new();
+    for (idx, max) in max_by_level.iter().enumerate() {
+        if *max <= 0 {
+            continue;
+        }
+        let level = idx as i32 + 1;
+        let expended = expended_by_level.get(&level).copied().unwrap_or(0);
+        // Legacy data may hold an expended count larger than the maximum.
+        let expended = expended.min(*max);
+        slots.push(SpellSlotLevelInfo {
+            level,
+            max: *max,
+            expended,
+            remaining: max - expended,
+        });
+    }
+
+    Ok(SpellcastingSlotsResponse {
+        table: table_kind,
+        caster_level,
+        slots,
+        pact_magic,
+    })
+}
+
+// GET /characters/:id/spellcasting/slots
+#[utoipa::path(
+    get,
+    path = "/characters/{id}/spellcasting/slots",
+    tag = "characters",
+    summary = "Get spell slot maximums, expended counts, and Pact Magic for a character",
+    security(("bearerAuth" = [])),
+    params(
+        ("id" = Uuid, Path, description = "Character UUID")
+    ),
+    responses(
+        (status = 200, description = "Spell slot information for the character", body = SpellcastingSlotsResponse),
+        (status = 400, description = "Bad request: malformed UUID", body = ErrorResponse),
+        (status = 401, description = "Unauthorized", body = ErrorResponse),
+        (status = 404, description = "Character not found, or it belongs to another user", body = ErrorResponse),
+        (status = 500, description = "Internal server error", body = ErrorResponse)
+    )
+)]
+pub async fn get_spellcasting_slots(
+    AuthUser(user_id): AuthUser,
+    State(state): State<AppState>,
+    Path(character_id): Path<Uuid>,
+) -> Result<Json<SpellcastingSlotsResponse>> {
+    verify_character_ownership(&state.db, character_id, user_id).await?;
+
+    let resp = build_slots_response(&state, character_id).await?;
+    Ok(Json(resp))
+}
+
+/// Maximum Pact Magic slots for a character, or an error when the character
+/// has no Pact Magic class.
+pub(super) async fn pact_magic_max(
+    state: &AppState,
+    character_id: Uuid,
+) -> Result<(i32, i32, i32)> {
+    let classes = load_caster_classes(&state.db, character_id).await?;
+    for c in &classes {
+        if rules::caster_progression_from_label(c.caster_progression.as_deref())
+            == Some(rules::CasterProgression::Pact)
+        {
+            if let Some((max, slot_level)) = rules::pact_magic_slots(&c.class_table, c.level) {
+                return Ok((c.class_id, slot_level, max));
+            }
+        }
+    }
+    Err(AppError::BadRequest(
+        "Character does not have Pact Magic".into(),
+    ))
+}

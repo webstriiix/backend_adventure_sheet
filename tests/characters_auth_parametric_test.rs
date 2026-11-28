@@ -195,8 +195,8 @@ async fn test_all_character_endpoints_without_token_return_401(pool: PgPool) {
     // `/characters` route that is missing here is immediately visible.
     assert_eq!(
         endpoints.len(),
-        49,
-        "Parametric test must cover exactly all 49 character routes, got {}. Endpoints: {:#?}",
+        50,
+        "Parametric test must cover exactly all 50 character routes, got {}. Endpoints: {:#?}",
         endpoints.len(),
         endpoints
     );

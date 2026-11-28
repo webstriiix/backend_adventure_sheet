@@ -75,6 +75,63 @@ pub async fn seed_class(pool: &PgPool, name: &str, source_id: i32) -> i32 {
     .expect("Failed to seed class")
 }
 
+/// Seed a spellcasting class with its slot table, caster progression and
+/// (for Pact Magic classes) its class table.
+///
+/// This is a new helper; `seed_class` keeps its original signature so the
+/// older tests are unaffected.
+pub async fn seed_caster_class(
+    pool: &PgPool,
+    name: &str,
+    source_id: i32,
+    caster_progression: &str,
+    spell_slots: serde_json::Value,
+    class_table: serde_json::Value,
+) -> i32 {
+    sqlx::query_scalar!(
+        r#"
+        INSERT INTO classes (name, source_id, hit_die, asi_levels, caster_progression, spell_slots, class_table)
+        VALUES ($1, $2, 10, ARRAY[4, 8, 12, 16, 19]::integer[], $3, $4, $5)
+        ON CONFLICT (name, source_id) DO UPDATE SET
+            caster_progression = EXCLUDED.caster_progression,
+            spell_slots = EXCLUDED.spell_slots,
+            class_table = EXCLUDED.class_table
+        RETURNING id
+        "#,
+        name,
+        source_id,
+        caster_progression,
+        spell_slots,
+        class_table
+    )
+    .fetch_one(pool)
+    .await
+    .expect("Failed to seed caster class")
+}
+
+/// Assign a class to a character at the given level.
+pub async fn assign_class(
+    pool: &PgPool,
+    character_id: Uuid,
+    class_id: i32,
+    level: i32,
+    is_primary: bool,
+) {
+    sqlx::query!(
+        r#"
+        INSERT INTO character_classes (character_id, class_id, level, is_primary)
+        VALUES ($1, $2, $3, $4)
+        "#,
+        character_id,
+        class_id,
+        level,
+        is_primary
+    )
+    .execute(pool)
+    .await
+    .expect("Failed to assign class");
+}
+
 pub async fn seed_spell(
     pool: &PgPool,
     name: &str,

@@ -11,6 +11,7 @@ pub mod race_lineage;
 pub mod race_options;
 pub mod resources;
 pub mod rests;
+pub mod spellcasting;
 pub mod spells;
 
 pub use actions::*;
@@ -26,6 +27,7 @@ pub use race_lineage::*;
 pub use race_options::*;
 pub use resources::*;
 pub use rests::*;
+pub use spellcasting::*;
 pub use spells::*;
 
 use crate::{
