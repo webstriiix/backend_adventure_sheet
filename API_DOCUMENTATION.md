@@ -1872,7 +1872,7 @@ Update the remaining uses for a generic dynamic resource pool (e.g., class featu
 
 ### `POST /characters/{id}/short-rest`
 
-Perform a short rest: optionally spend hit dice, optionally heal, and refresh features that recharge on a short rest. Hit dice spent are recorded in `character_hit_dice`; healing is clamped to `max_hp`.
+Perform a short rest: optionally spend hit dice, optionally heal, and refresh features that recharge on a short rest. Hit dice spent are recorded in `character_hit_dice`; healing is clamped to `max_hp`. Pact Magic slots are restored by a short rest; regular spell slots are not.
 
 **Path Parameters:**
 
@@ -1933,7 +1933,7 @@ On any `400` the request is rejected before the transaction commits, so hit dice
 
 ### `POST /characters/{id}/long-rest`
 
-Perform a long rest. Fully heals the character, resets all spell slots, resets features that recharge on a short/long rest, and resets hit dice to 0 expended.
+Perform a long rest. Fully heals the character, resets all spell slots (including Pact Magic slots), resets features that recharge on a short/long rest, and resets hit dice to 0 expended.
 
 Note: Under D&D rules (XPHB Long Rest), a character must have at least 1 Hit Point to start a Long Rest. If `current_hp < 1`, returns `400 Bad Request`.
 
