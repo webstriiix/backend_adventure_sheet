@@ -23,7 +23,7 @@ use crate::{
             ShortRestHitDieRequest, ShortRestRequest, ShortRestResponse, SkillSheet,
             SpellSlotLevelInfo, SpellSlotTableKind, SpellcastingSheet, SpellcastingSlotsResponse,
             TempHpResponse, TempHpResultInfo, UpdateCharacter, UpdateClassLevelRequest,
-            UpdateHitDice, UpdateSpellSlot,
+            UpdateHitDice, UpdatePactSlotsRequest, UpdateSpellSlot,
         },
         class::{
             Class, ClassDetail, ClassFeature, ClassResources, Subclass, SubclassFeature,
@@ -94,6 +94,7 @@ use utoipa::OpenApi;
             SpellSlotTableKind,
             SpellSlotLevelInfo,
             PactMagicInfo,
+            UpdatePactSlotsRequest,
             CharacterHitDice,
             CharacterHitDiceResponse,
             CharacterSheetResponse,
