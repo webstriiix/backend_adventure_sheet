@@ -1695,7 +1695,9 @@ Unlike `GET /characters/{id}/spell-slots`, this endpoint reports the **maximum**
 **Which table applies:**
 - `"none"` — the character has no regular spellcasting class.
 - `"class"` — a single spellcasting class; its own class slot table applies.
-- `"multiclass"` — two or more regular spellcasting classes; the combined *Multiclass Spellcaster* table applies and `caster_level` holds the combined caster level.
+- `"multiclass"` — two or more regular spellcasting classes; the combined *Multiclass Spellcaster* table applies.
+
+`caster_level` holds the class level for a single spellcasting class and the combined caster level for a multiclass character. It is `null` when no caster level applies or when it cannot be computed.
 
 Pact Magic (Warlock) is tracked separately and never contributes to `caster_level`; it appears only in `pact_magic`. A Warlock and a Wizard therefore keep independent slot pools.
 
@@ -1721,7 +1723,7 @@ Pact Magic (Warlock) is tracked separately and never contributes to `caster_leve
 | Field | Type | Description |
 |---|---|---|
 | `table` | string | `"none"`, `"class"` or `"multiclass"` |
-| `caster_level` | integer \| null | Combined caster level for the multiclass table; `null` when not applicable or not computable |
+| `caster_level` | integer \| null | Class level for a single class, combined caster level for a multiclass character; `null` when not applicable or not computable |
 | `slots` | array | Only spell levels that have at least one slot, in ascending order |
 | `pact_magic` | object \| null | Pact Magic slots: `class_id`, `slot_level`, `max`, `expended`, `remaining` |
 

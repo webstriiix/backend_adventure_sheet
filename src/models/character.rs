@@ -400,6 +400,12 @@ pub struct PactMagicInfo {
 }
 
 /// Full spell slot picture for a character.
+///
+/// `table` is `"none"` when the character has no regular spellcasting class,
+/// `"class"` for a single one and `"multiclass"` when two or more are present.
+/// `caster_level` holds the class level for a single class and the combined
+/// caster level for a multiclass character; it is `null` when no caster level
+/// applies or cannot be computed.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, utoipa::ToSchema)]
 pub struct SpellcastingSlotsResponse {
     pub table: SpellSlotTableKind,
