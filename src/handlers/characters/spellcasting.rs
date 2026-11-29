@@ -22,17 +22,56 @@ struct CasterClass {
     caster_progression: Option<String>,
     spell_slots: Option<Vec<Vec<i32>>>,
     class_table: Vec<Value>,
+    subclass_id: Option<i32>,
+    subclass_caster_progression: Option<String>,
+    subclass_spell_slots: Option<Vec<Vec<i32>>>,
+    subclass_unlock_level: Option<i32>,
 }
 
 impl CasterClass {
-    /// The caster category of this class, resolved from its label and name.
+    /// Whether the chosen subclass grants spellcasting at the current class level.
+    fn has_active_subclass_spellcasting(&self) -> bool {
+        if let (Some(_sc_id), Some(prog), Some(unlock_lvl)) = (
+            self.subclass_id,
+            self.subclass_caster_progression.as_deref(),
+            self.subclass_unlock_level,
+        ) {
+            self.level >= unlock_lvl && prog == "1/3"
+        } else {
+            false
+        }
+    }
+
+    /// The caster category of this class, resolved from its label, subclass, and name.
     fn progression(&self) -> Option<rules::CasterProgression> {
-        rules::caster_progression_for_class(self.caster_progression.as_deref(), &self.class_name)
+        // Class-level progression takes precedence if defined
+        if let Some(p) = rules::caster_progression_for_class(
+            self.caster_progression.as_deref(),
+            &self.class_name,
+        ) {
+            return Some(p);
+        }
+        // Subclass-level 1/3 caster progression if subclass is unlocked and active
+        if self.has_active_subclass_spellcasting() {
+            return Some(rules::CasterProgression::Third);
+        }
+        None
     }
 
     /// How half caster levels of this class are rounded.
     fn half_rounding(&self) -> rules::HalfCasterRounding {
         rules::half_caster_rounding_from_source(self.source_slug.as_deref())
+    }
+
+    /// Effective spell slot progression table for single-class calculation.
+    fn effective_spell_slots(&self) -> Option<&[Vec<i32>]> {
+        if self.spell_slots.is_some() {
+            return self.spell_slots.as_deref();
+        }
+        if self.has_active_subclass_spellcasting() {
+            return self.subclass_spell_slots.as_deref();
+        }
+        None
     }
 }
 
@@ -41,10 +80,13 @@ async fn load_caster_classes(pool: &sqlx::PgPool, character_id: Uuid) -> Result<
     let rows = sqlx::query!(
         r#"
         SELECT c.id AS class_id, c.name AS class_name, src.slug AS source_slug,
-               cc.level, c.caster_progression, c.spell_slots, c.class_table
+               cc.level, c.caster_progression, c.spell_slots, c.class_table,
+               cc.subclass_id, sc.name AS "subclass_name?", sc.caster_progression AS "subclass_caster_progression?",
+               sc.spell_slot_table AS "subclass_spell_slots?", sc.unlock_level AS "subclass_unlock_level?"
         FROM character_classes cc
         JOIN classes c ON c.id = cc.class_id
         JOIN sources src ON src.id = c.source_id
+        LEFT JOIN subclasses sc ON sc.id = cc.subclass_id
         WHERE cc.character_id = $1
         ORDER BY cc.is_primary DESC, cc.class_id ASC
         "#,
@@ -72,6 +114,22 @@ async fn load_caster_classes(pool: &sqlx::PgPool, character_id: Uuid) -> Result<
                         .collect::<Vec<Vec<i32>>>()
                 })
             });
+            let subclass_spell_slots = r.subclass_spell_slots.and_then(|v| {
+                v.as_array().map(|arr| {
+                    arr.iter()
+                        .map(|row| {
+                            row.as_array()
+                                .map(|cells| {
+                                    cells
+                                        .iter()
+                                        .map(|c| c.as_i64().unwrap_or(0) as i32)
+                                        .collect::<Vec<i32>>()
+                                })
+                                .unwrap_or_default()
+                        })
+                        .collect::<Vec<Vec<i32>>>()
+                })
+            });
             let class_table = r.class_table.as_array().cloned().unwrap_or_default();
             CasterClass {
                 class_id: r.class_id,
@@ -81,6 +139,10 @@ async fn load_caster_classes(pool: &sqlx::PgPool, character_id: Uuid) -> Result<
                 caster_progression: r.caster_progression,
                 spell_slots,
                 class_table,
+                subclass_id: r.subclass_id,
+                subclass_caster_progression: r.subclass_caster_progression,
+                subclass_spell_slots,
+                subclass_unlock_level: r.subclass_unlock_level,
             }
         })
         .collect())
@@ -135,7 +197,10 @@ async fn build_slots_response(
             if pact.is_none() {
                 pact = Some(c);
             }
-        } else if c.spell_slots.is_some() {
+        } else if c.effective_spell_slots().is_some()
+            || c.progression()
+                .is_some_and(|p| p != rules::CasterProgression::Pact)
+        {
             regular.push(c);
         } else if c.caster_progression.as_deref() == Some("artificer") {
             tracing::warn!(
@@ -171,11 +236,12 @@ async fn build_slots_response(
         0 => (SpellSlotTableKind::None, None, vec![0i32; 9]),
         1 => {
             let c = regular[0];
-            let slots = c.spell_slots.as_deref().unwrap_or(&[]);
+            let slots = c.effective_spell_slots().unwrap_or(&[]);
+            let is_third = c.progression() == Some(rules::CasterProgression::Third);
             (
                 SpellSlotTableKind::Class,
                 Some(c.level),
-                rules::single_class_slots(slots, c.level),
+                rules::single_class_slots_with_fallback(slots, c.level, is_third),
             )
         }
         _ => {
@@ -302,7 +368,10 @@ pub(super) async fn max_slots_for_level(
         if c.progression() == Some(rules::CasterProgression::Pact) {
             continue;
         }
-        if c.spell_slots.is_some() {
+        if c.effective_spell_slots().is_some()
+            || c.progression()
+                .is_some_and(|p| p != rules::CasterProgression::Pact)
+        {
             regular.push(c);
             continue;
         }
@@ -321,8 +390,9 @@ pub(super) async fn max_slots_for_level(
         0 => return Ok(Some(0)),
         1 => {
             let c = regular[0];
-            let slots = c.spell_slots.as_deref().unwrap_or(&[]);
-            rules::single_class_slots(slots, c.level)
+            let slots = c.effective_spell_slots().unwrap_or(&[]);
+            let is_third = c.progression() == Some(rules::CasterProgression::Third);
+            rules::single_class_slots_with_fallback(slots, c.level, is_third)
         }
         _ => {
             let mut total = 0;

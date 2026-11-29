@@ -80,6 +80,51 @@ pub async fn get_spell_id(pool: &PgPool, name: &str, source_slug: &str) -> anyho
     Ok(row.id)
 }
 
+/// Extract and normalize subclass spell slots progression into a 20-element array.
+/// Levels before startLevel (e.g., levels 1-2 when startLevel is 3) or levels with no slots
+/// are filled with `[0, 0, 0, 0]`.
+pub fn extract_subclass_spell_slots(subclass_table_groups: &Value) -> Value {
+    if let Some(groups) = subclass_table_groups.as_array() {
+        for group in groups {
+            if let Some(rows) = group.get("rowsSpellProgression").and_then(|r| r.as_array()) {
+                let start_level = group
+                    .get("startLevel")
+                    .and_then(|v| v.as_i64())
+                    .unwrap_or(1) as usize;
+                let mut full_table: Vec<Vec<i32>> = Vec::with_capacity(20);
+
+                // Levels 1 up to start_level - 1 have 0 slots
+                for _ in 1..start_level {
+                    full_table.push(vec![0, 0, 0, 0]);
+                }
+
+                for row in rows {
+                    if full_table.len() >= 20 {
+                        break;
+                    }
+                    let slots: Vec<i32> = row
+                        .as_array()
+                        .map(|arr| {
+                            arr.iter()
+                                .filter_map(|v| v.as_i64().map(|n| n as i32))
+                                .collect()
+                        })
+                        .unwrap_or_else(|| vec![0, 0, 0, 0]);
+                    full_table.push(slots);
+                }
+
+                // If rows didn't cover up to 20, pad with 0s
+                while full_table.len() < 20 {
+                    full_table.push(vec![0, 0, 0, 0]);
+                }
+
+                return serde_json::to_value(full_table).unwrap_or(Value::Null);
+            }
+        }
+    }
+    Value::Null
+}
+
 fn extract_spell_slots(class_table_groups: &Value) -> Value {
     if let Some(groups) = class_table_groups.as_array() {
         for group in groups {
