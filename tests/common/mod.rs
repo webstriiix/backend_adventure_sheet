@@ -80,6 +80,40 @@ pub async fn seed_class(pool: &PgPool, name: &str, source_id: i32) -> i32 {
 ///
 /// This is a new helper; `seed_class` keeps its original signature so the
 /// older tests are unaffected.
+/// Seed a spellcasting class with its slot table, caster progression and
+/// (for Pact Magic classes) its class table, and optionally spellcasting ability.
+pub async fn seed_caster_class_with_ability(
+    pool: &PgPool,
+    name: &str,
+    source_id: i32,
+    caster_progression: &str,
+    spellcasting_ability: Option<&str>,
+    spell_slots: serde_json::Value,
+    class_table: serde_json::Value,
+) -> i32 {
+    sqlx::query_scalar!(
+        r#"
+        INSERT INTO classes (name, source_id, hit_die, asi_levels, caster_progression, spellcasting_ability, spell_slots, class_table)
+        VALUES ($1, $2, 10, ARRAY[4, 8, 12, 16, 19]::integer[], $3, $4, $5, $6)
+        ON CONFLICT (name, source_id) DO UPDATE SET
+            caster_progression = EXCLUDED.caster_progression,
+            spellcasting_ability = EXCLUDED.spellcasting_ability,
+            spell_slots = EXCLUDED.spell_slots,
+            class_table = EXCLUDED.class_table
+        RETURNING id
+        "#,
+        name,
+        source_id,
+        caster_progression,
+        spellcasting_ability,
+        spell_slots,
+        class_table
+    )
+    .fetch_one(pool)
+    .await
+    .expect("Failed to seed caster class with ability")
+}
+
 pub async fn seed_caster_class(
     pool: &PgPool,
     name: &str,

@@ -1694,8 +1694,13 @@ Unlike `GET /characters/{id}/spell-slots`, this endpoint reports the **maximum**
 
 **Which table applies:**
 - `"none"` — the character has no regular spellcasting class.
-- `"class"` — a single spellcasting class; its own class slot table applies.
-- `"multiclass"` — two or more regular spellcasting classes; the combined *Multiclass Spellcaster* table applies.
+- `"class"` — a single spellcasting class (or a non-caster class whose chosen subclass grants spellcasting, e.g. Scholar, Eldritch Knight, Arcane Trickster); its own class or subclass slot table applies.
+- `"multiclass"` — two or more regular spellcasting classes (including third-caster subclasses); the combined *Multiclass Spellcaster* table applies.
+
+*Note on Third-Caster Subclasses (1/3 casters):*
+- Eldritch Knight and Arcane Trickster contribute `floor(level / 3)` to the combined multiclass caster level per `adventure_sheet_json/data/book/book-xphb.json`, Chapter 2, *Spell Slots* (line 6362): *"One third of your Fighter or Rogue levels (round down) if you have the Eldritch Knight or Arcane Trickster subclass."*
+- **Assumption for Scholar (Tactician):** Scholar is a 1/3 caster whose slot table is identical to third-casters (`[0,0,0,0]` at levels 1-2, 2 slots at level 3, maxing at level 4 slots). It contributes `floor(level / 3)` to the multiclass caster level. Scholar is not explicitly named in the official XPHB rules, so treating its multiclass contribution as `floor(level / 3)` is an engineering assumption based on its subclass table groups data shape.
+- A class with a third-caster subclass only counts as a spellcaster when that subclass is chosen and the class level is at or above the subclass unlock level (level 3). A Tactician without Scholar or below level 3 does not contribute to spellcasting slots or the spellcasting sheet.
 
 `caster_level` holds the class level for a single spellcasting class and the combined caster level for a multiclass character. It is `null` when no caster level applies or when it cannot be computed.
 

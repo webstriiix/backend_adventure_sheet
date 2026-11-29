@@ -2,7 +2,8 @@
 #![allow(clippy::collapsible_if)]
 
 use super::import_helpers::{
-    get_class_id, get_source_id, get_subclass_id, upsert_class, upsert_source,
+    extract_subclass_spell_slots, get_class_id, get_source_id, get_subclass_id, upsert_class,
+    upsert_source,
 };
 use crate::importers::pipe_parser::{parse_class_feature_entry, parse_feature_ref};
 use serde_json::Value;
@@ -152,17 +153,28 @@ pub async fn import_classes(pool: &PgPool, data: &Value) -> anyhow::Result<()> {
                     .map(String::from);
 
                 let sc_additional_spells = sc.get("additionalSpells");
+                let caster_progression = sc["casterProgression"].as_str();
+                let spellcasting_ability = sc["spellcastingAbility"].as_str();
+                let cantrip_progression = sc.get("cantripProgression");
+                let prepared_progression = sc.get("preparedSpellsProgression");
+                let spell_slot_table = extract_subclass_spell_slots(&sc["subclassTableGroups"]);
 
                 sqlx::query!(
                     r#"
                     INSERT INTO subclasses
-                        (name, short_name, source_id, class_id, unlock_level, fluff_image_url, additional_spells)
-                    VALUES ($1, $2, $3, $4, $5, $6, $7)
+                        (name, short_name, source_id, class_id, unlock_level, fluff_image_url, additional_spells,
+                         caster_progression, spellcasting_ability, cantrip_progression, prepared_progression, spell_slot_table)
+                    VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)
                     ON CONFLICT (short_name, source_id, class_id)
                     DO UPDATE SET
                         name = EXCLUDED.name,
                         fluff_image_url = EXCLUDED.fluff_image_url,
-                        additional_spells = CASE WHEN EXCLUDED.additional_spells IS NULL OR EXCLUDED.additional_spells = 'null'::jsonb THEN subclasses.additional_spells ELSE EXCLUDED.additional_spells END
+                        additional_spells = CASE WHEN EXCLUDED.additional_spells IS NULL OR EXCLUDED.additional_spells = 'null'::jsonb THEN subclasses.additional_spells ELSE EXCLUDED.additional_spells END,
+                        caster_progression = COALESCE(EXCLUDED.caster_progression, subclasses.caster_progression),
+                        spellcasting_ability = COALESCE(EXCLUDED.spellcasting_ability, subclasses.spellcasting_ability),
+                        cantrip_progression = CASE WHEN EXCLUDED.cantrip_progression IS NULL OR EXCLUDED.cantrip_progression = 'null'::jsonb THEN subclasses.cantrip_progression ELSE EXCLUDED.cantrip_progression END,
+                        prepared_progression = CASE WHEN EXCLUDED.prepared_progression IS NULL OR EXCLUDED.prepared_progression = 'null'::jsonb THEN subclasses.prepared_progression ELSE EXCLUDED.prepared_progression END,
+                        spell_slot_table = CASE WHEN EXCLUDED.spell_slot_table IS NULL OR EXCLUDED.spell_slot_table = 'null'::jsonb THEN subclasses.spell_slot_table ELSE EXCLUDED.spell_slot_table END
                     "#,
                     sc["name"].as_str().unwrap_or(""),
                     sc["shortName"].as_str().unwrap_or(""),
@@ -171,6 +183,11 @@ pub async fn import_classes(pool: &PgPool, data: &Value) -> anyhow::Result<()> {
                     unlock_level,
                     fluff_image,
                     sc_additional_spells,
+                    caster_progression,
+                    spellcasting_ability,
+                    cantrip_progression,
+                    prepared_progression,
+                    spell_slot_table,
                 )
                 .execute(pool)
                 .await?;

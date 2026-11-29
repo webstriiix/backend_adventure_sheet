@@ -812,6 +812,7 @@ pub fn caster_progression_from_label(label: Option<&str>) -> Option<CasterProgre
     match label {
         Some("full") => Some(CasterProgression::Full),
         Some("1/2") => Some(CasterProgression::Half),
+        Some("1/3") => Some(CasterProgression::Third),
         Some("pact") => Some(CasterProgression::Pact),
         Some("artificer") => None,
         _ => None,
@@ -883,8 +884,11 @@ pub fn half_caster_rounding_from_source(source_slug: Option<&str>) -> HalfCaster
 /// Pact Magic classes contribute nothing. Half casters contribute
 /// `ceil(level / 2)` under the 2024 rules and `floor(level / 2)` under the
 /// 2014 rules; use [`caster_level_contribution_with_rounding`] when the class
-/// source is known. Third casters contribute `floor(level / 3)` (XPHB: "One
-/// third ... (round down)").
+/// source is known. Third casters contribute `floor(level / 3)` per
+/// `adventure_sheet_json/data/book/book-xphb.json` (Chapter 2, Spell Slots, line 6362:
+/// "One third of your Fighter or Rogue levels (round down) if you have the Eldritch Knight or Arcane Trickster subclass.").
+/// Applying `floor(level / 3)` to Scholar (Tactician) is an assumption because Scholar
+/// is not mentioned in XPHB multiclass rules.
 pub fn caster_level_contribution(progression: CasterProgression, class_level: i32) -> i32 {
     caster_level_contribution_with_rounding(progression, class_level, HalfCasterRounding::RoundUp)
 }
@@ -935,11 +939,74 @@ pub const MULTICLASS_SPELL_SLOTS: [[i32; 9]; 20] = [
     [4, 3, 3, 3, 3, 2, 2, 1, 1], // level 20
 ];
 
+/// Third caster standard progression table (derived from Eldritch Knight / Arcane Trickster
+/// and Scholar subclass progression in the data).
+/// Each row has 4 spell levels: [level 1, level 2, level 3, level 4].
+///
+/// Subclass third-caster rule citation: `adventure_sheet_json/data/book/book-xphb.json`
+/// (Chapter 2, Spell Slots, line 6362): "One third of your Fighter or Rogue levels (round down)
+/// if you have the Eldritch Knight or Arcane Trickster subclass."
+///
+/// NOTE on Scholar (Tactician): Scholar is not explicitly mentioned in the XPHB
+/// multiclassing rules (which only name Fighter/Eldritch Knight and Rogue/Arcane Trickster).
+/// Treating Scholar as a 1/3 caster contributing floor(level / 3) is a technical ASSUMPTION
+/// because its subclass slot progression in class-tactician-r20.json is identical to the 1/3
+/// caster table.
+pub const THIRD_CASTER_SPELL_SLOTS: [[i32; 4]; 20] = [
+    [0, 0, 0, 0], // level 1
+    [0, 0, 0, 0], // level 2
+    [2, 0, 0, 0], // level 3
+    [3, 0, 0, 0], // level 4
+    [3, 0, 0, 0], // level 5
+    [3, 0, 0, 0], // level 6
+    [4, 2, 0, 0], // level 7
+    [4, 2, 0, 0], // level 8
+    [4, 2, 0, 0], // level 9
+    [4, 3, 0, 0], // level 10
+    [4, 3, 0, 0], // level 11
+    [4, 3, 0, 0], // level 12
+    [4, 3, 2, 0], // level 13
+    [4, 3, 2, 0], // level 14
+    [4, 3, 2, 0], // level 15
+    [4, 3, 3, 0], // level 16
+    [4, 3, 3, 0], // level 17
+    [4, 3, 3, 0], // level 18
+    [4, 3, 3, 1], // level 19
+    [4, 3, 3, 1], // level 20
+];
+
 /// Maximum number of slots per spell level for a single class.
 ///
 /// `spell_slots` is the class's own `rowsSpellProgression` table: an array
 /// indexed by class level minus one, where each entry lists the number of
 /// slots for spell levels 1 through 9.
+/// Maximum number of slots per spell level for a single class.
+///
+/// `spell_slots` is the class's or subclass's own `rowsSpellProgression` table: an array
+/// indexed by class level minus one, where each entry lists the number of
+/// slots for spell levels 1 through 9.
+/// If `spell_slots` is empty but `is_third_caster` is true and `class_level >= 3`,
+/// falls back to [`THIRD_CASTER_SPELL_SLOTS`].
+pub fn single_class_slots_with_fallback(
+    spell_slots: &[Vec<i32>],
+    class_level: i32,
+    is_third_caster: bool,
+) -> Vec<i32> {
+    if class_level < 1 {
+        return vec![0; 9];
+    }
+    let res = single_class_slots(spell_slots, class_level);
+    if res.iter().all(|&v| v == 0) && is_third_caster && (1..=20).contains(&class_level) {
+        let row = THIRD_CASTER_SPELL_SLOTS[class_level as usize - 1];
+        let mut out = vec![0i32; 9];
+        for (i, v) in row.iter().enumerate() {
+            out[i] = *v;
+        }
+        return out;
+    }
+    res
+}
+
 pub fn single_class_slots(spell_slots: &[Vec<i32>], class_level: i32) -> Vec<i32> {
     if class_level < 1 {
         return vec![0; 9];

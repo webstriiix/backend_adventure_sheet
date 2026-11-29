@@ -213,9 +213,12 @@ pub async fn get_character_sheet(
     let class_rows = sqlx::query!(
         r#"
         SELECT cc.class_id, c.name AS class_name, cc.level, cc.is_primary,
-               c.spellcasting_ability, c.proficiency_saves
+               c.spellcasting_ability, c.proficiency_saves,
+               cc.subclass_id, sc.name AS "subclass_name?", sc.spellcasting_ability AS "subclass_spellcasting_ability?",
+               sc.unlock_level AS "subclass_unlock_level?"
         FROM character_classes cc
         JOIN classes c ON c.id = cc.class_id
+        LEFT JOIN subclasses sc ON sc.id = cc.subclass_id
         WHERE cc.character_id = $1
         ORDER BY cc.is_primary DESC, c.name ASC
         "#,
@@ -338,6 +341,7 @@ pub async fn get_character_sheet(
 
     let mut spellcasting = Vec::new();
     for c in &class_rows {
+        // 1. Class-level spellcasting
         if let Some(ref abil_raw) = c.spellcasting_ability {
             let abil_norm = normalize_ability_name(abil_raw).unwrap_or(abil_raw.as_str());
             let cast_mod = ability_mod_fn(abil_norm);
@@ -346,6 +350,31 @@ pub async fn get_character_sheet(
             spellcasting.push(SpellcastingSheet {
                 class_id: c.class_id,
                 class_name: c.class_name.clone(),
+                ability: abil_norm.to_string(),
+                save_dc,
+                attack_bonus,
+            });
+        }
+        // 2. Subclass-level spellcasting (e.g. Scholar, Eldritch Knight, Arcane Trickster)
+        // Listed separately per class even if ability matches
+        if let (Some(_sc_id), Some(sc_abil_raw), Some(sc_unlock)) = (
+            c.subclass_id,
+            c.subclass_spellcasting_ability.as_deref(),
+            c.subclass_unlock_level,
+        ) && c.level >= sc_unlock
+        {
+            let abil_norm = normalize_ability_name(sc_abil_raw).unwrap_or(sc_abil_raw);
+            let cast_mod = ability_mod_fn(abil_norm);
+            let save_dc = rules::spell_save_dc(pb, cast_mod);
+            let attack_bonus = rules::spell_attack_bonus(pb, cast_mod);
+            let label = if let Some(ref sc_name) = c.subclass_name {
+                format!("{} ({})", c.class_name, sc_name)
+            } else {
+                c.class_name.clone()
+            };
+            spellcasting.push(SpellcastingSheet {
+                class_id: c.class_id,
+                class_name: label,
                 ability: abil_norm.to_string(),
                 save_dc,
                 attack_bonus,
