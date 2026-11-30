@@ -6,6 +6,10 @@ pub struct Background {
     pub id: i32,
     pub name: String,
     pub source_id: i32,
+    /// Slug of the source row ("XPHB", "PHB", ...) — joined from `sources`.
+    pub source_slug: String,
+    /// Human-readable source name (`sources.full_name`).
+    pub source_name: String,
     pub skill_proficiencies: Option<Value>,
     pub tool_proficiencies: Option<Value>,
     pub language_count: Option<i32>,

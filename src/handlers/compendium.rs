@@ -285,7 +285,11 @@ pub async fn list_backgrounds(
     let rows = sqlx::query_as!(
         Background,
         r#"
-        SELECT b.* FROM backgrounds b
+        SELECT
+            b.*,
+            src.slug AS "source_slug",
+            src.full_name AS "source_name"
+        FROM backgrounds b
         JOIN sources src ON src.id = b.source_id
         WHERE ($1::text IS NULL OR b.name ILIKE $1)
           AND ($2::text IS NULL OR src.slug = $2)
