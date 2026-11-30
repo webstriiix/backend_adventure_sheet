@@ -621,6 +621,8 @@ List backgrounds. **No result limit.****
     "id": 1,
     "name": "Sage",
     "source_id": 1,
+    "source_slug": "XPHB",
+    "source_name": "Player Handbook (2024)",
     "skill_proficiencies": [{"arcana": true, "history": true}],
     "tool_proficiencies": [{"calligrapher's supplies": true}],
     "language_count": 0,
