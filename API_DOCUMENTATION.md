@@ -195,6 +195,7 @@ List all classes.
 - `class_table` — Raw `classTableGroups` from the source JSON (spell slot tables, channel divinity progression, etc.)
 - `spell_slots` — Extracted `rowsSpellProgression` array; a 2D array of `[level][spell_level]` where `[character_level-1]` gives max slots per spell level (1–9 for full casters, 1–5 for half casters). `null` for non-spellcasters. Use this instead of hardcoding spell slot numbers.
 - `additional_spells` — Always-prepared/known/innate spells granted by class features (e.g., Paladin's Divine Smite at level 2, Find Steed at level 5). These don't count against the spells-prepared limit.
+- `tool_proficiencies` — Starting tool proficiencies (raw JSON, e.g. `["{@item Thieves' Tools|XPHB}"]` or `["any two tools of your choice"]`), or `null` if none.
 
 ---
 
@@ -630,7 +631,8 @@ List backgrounds. **No result limit.****
     ],
     "grants_bonus_feat": true,
     "granted_feat_id": 42,
-    "entries": []
+    "entries": [],
+    "language_proficiencies": [{"anyStandard": 2}]
   }
 ]
 ```
@@ -638,6 +640,7 @@ List backgrounds. **No result limit.****
 **Fields:**
 - `ability_bonuses` — Weighted choice format. Each element is a `"choose"` block with a `"weighted"` distribution. The player picks between the options (e.g. +2/+1 spread across two abilities, or +1/+1/+1 across all three). Abilities listed in `"from"` are the allowed pool.
 - `granted_feat_id` — FK to the `feats` table, populated automatically from `{@feat ...}` references in the background's entries during import. `null` if the background grants no feat.
+- `language_proficiencies` — Raw JSON array of language proficiency rules/choices (e.g. `[{"anyStandard": 2}]`), or `null` if none.
 
 ---
 
@@ -709,7 +712,11 @@ Create a new character.
   "max_hp": 12,
   "bonus_feat_id": null,
   "background_feat_id": null,
-  "languages": ["common", "elvish", "draconic"]
+  "languages": ["common", "elvish", "draconic"],
+  "skills": [
+    { "skill": "arcana", "level": "proficiency", "source": "class" },
+    { "skill": "history", "level": "expertise", "source": "background" }
+  ]
 }
 ```
 
@@ -730,6 +737,7 @@ Create a new character.
 | `bonus_feat_id` | integer | No | Feat ID to add if race grants one |
 | `background_feat_id` | integer | No | Feat ID to add if background grants one |
 | `languages` | array of strings | No | Array of language names (e.g. `["common", "elvish"]`) |
+| `skills` | array of objects | No | Optional skill proficiencies and expertise to assign during creation. Each object has `{ "skill": string, "level": "proficiency"|"expertise" (default: "proficiency"), "source": "class"|"background"|"species"|"feat"|"manual" (default: "manual") }`. Skill names must match one of the 18 standard skills (case-insensitive). Inserted in the same database transaction; if any skill name, level, or source is invalid, returns `400 Bad Request` and the character is not created. |
 
 **Response:** `200 OK`
 ```json
@@ -2407,14 +2415,16 @@ List all manually assigned proficiencies and expertise for a character.
     "character_id": "550e8400-e29b-41d4-a716-446655440000",
     "category": "skill",
     "name": "athletics",
-    "proficiency_type": "proficiency"
+    "proficiency_type": "proficiency",
+    "source": "class"
   },
   {
     "id": 2,
     "character_id": "550e8400-...",
     "category": "saving_throw",
     "name": "wisdom",
-    "proficiency_type": "expertise"
+    "proficiency_type": "expertise",
+    "source": "manual"
   }
 ]
 ```
@@ -2423,7 +2433,7 @@ List all manually assigned proficiencies and expertise for a character.
 
 ### `POST /characters/{id}/proficiencies`
 
-Add or update a proficiency/expertise entry. Uses upsert — if the same `(category, name)` already exists for this character, the `proficiency_type` is updated.
+Add or update a proficiency/expertise entry. Uses upsert — if the same `(category, name)` already exists for this character, the `proficiency_type` and `source` are updated. Direct upgrade to expertise is allowed even if not proficient yet.
 
 **Path Parameters:**
 
@@ -2436,20 +2446,22 @@ Add or update a proficiency/expertise entry. Uses upsert — if the same `(categ
 {
   "category": "skill",
   "name": "athletics",
-  "proficiency_type": "expertise"
+  "proficiency_type": "expertise",
+  "source": "class"
 }
 ```
 
 | Field | Type | Required | Default | Description |
 |---|---|---|---|---|
 | `category` | string | Yes | — | `"saving_throw"`, `"skill"`, or `"tool"` |
-| `name` | string | Yes | — | Lowercase name (e.g. `"athletics"`, `"wisdom"`, `"calligrapher's supplies"`) |
-| `proficiency_type` | string | No | `"proficiency"` | `"proficiency"` or `"expertise"` |
+| `name` | string | Yes | — | Lowercase name (e.g. `"athletics"`, `"wisdom"`, `"calligrapher's supplies"`). For `"skill"`, must be one of the 18 standard skills. |
+| `proficiency_type` | string | No | `"proficiency"` | `"proficiency"` (or `"proficient"`) or `"expertise"` |
+| `source` | string | No | `"manual"` | `"class"`, `"background"`, `"species"`, `"feat"`, or `"manual"` |
 
 **Response:** `200 OK` — Single proficiency object.
 
 **Errors:**
-- `400` — Invalid category or proficiency_type value
+- `400` — Invalid category, invalid skill name, invalid proficiency_type, or invalid source value
 
 **Notes:**
 - `tool` is used for background-granted tool proficiencies (e.g. `Calligrapher's Supplies` from the Sage background).

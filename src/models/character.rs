@@ -310,6 +310,13 @@ pub struct DeathSaveResponse {
     pub result: DeathSaveResultInfo,
 }
 
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, utoipa::ToSchema)]
+pub struct CreateCharacterSkill {
+    pub skill: String,
+    pub level: Option<String>,
+    pub source: Option<String>,
+}
+
 #[derive(Debug, Deserialize, utoipa::ToSchema)]
 pub struct CreateCharacter {
     pub name: String,
@@ -330,6 +337,7 @@ pub struct CreateCharacter {
     pub bonus_feat_id: Option<i32>,
     pub background_feat_id: Option<i32>,
     pub languages: Option<Vec<String>>,
+    pub skills: Option<Vec<CreateCharacterSkill>>,
 }
 
 #[derive(Debug, Deserialize, utoipa::ToSchema)]
