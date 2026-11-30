@@ -207,9 +207,10 @@ pub async fn import_backgrounds(pool: &PgPool, data: &Value) -> anyhow::Result<(
             INSERT INTO backgrounds (
                 name, source_id, skill_proficiencies, tool_proficiencies,
                 language_count, starting_equipment, ability_bonuses,
-                grants_bonus_feat, granted_feat_id, entries, image_url, fluff_text
+                grants_bonus_feat, granted_feat_id, entries, image_url, fluff_text,
+                language_proficiencies
             )
-            VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)
+            VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13)
             ON CONFLICT (name, source_id) DO UPDATE SET
                 skill_proficiencies = EXCLUDED.skill_proficiencies,
                 tool_proficiencies = EXCLUDED.tool_proficiencies,
@@ -220,7 +221,8 @@ pub async fn import_backgrounds(pool: &PgPool, data: &Value) -> anyhow::Result<(
                 granted_feat_id = EXCLUDED.granted_feat_id,
                 entries = EXCLUDED.entries,
                 image_url = EXCLUDED.image_url,
-                fluff_text = EXCLUDED.fluff_text
+                fluff_text = EXCLUDED.fluff_text,
+                language_proficiencies = EXCLUDED.language_proficiencies
             "#,
             bg["name"].as_str().unwrap_or(""),
             source_id,
@@ -241,7 +243,8 @@ pub async fn import_backgrounds(pool: &PgPool, data: &Value) -> anyhow::Result<(
                 None
             } else {
                 Some(fluff_entries.join("\n\n"))
-            }
+            },
+            bg.get("languageProficiencies"),
         )
         .execute(pool)
         .await?;

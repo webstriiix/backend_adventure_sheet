@@ -14,7 +14,29 @@ use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
 // Valid categories for character proficiencies (supports D&D 2024 tools)
-const VALID_PROFICIENCY_CATEGORIES: [&str; 3] = ["saving_throw", "skill", "tool"];
+pub const VALID_PROFICIENCY_CATEGORIES: [&str; 3] = ["saving_throw", "skill", "tool"];
+pub const VALID_PROFICIENCY_SOURCES: [&str; 5] =
+    ["class", "background", "species", "feat", "manual"];
+pub const STANDARD_SKILL_NAMES: [&str; 18] = [
+    "acrobatics",
+    "animal handling",
+    "arcana",
+    "athletics",
+    "deception",
+    "history",
+    "insight",
+    "intimidation",
+    "investigation",
+    "medicine",
+    "nature",
+    "perception",
+    "performance",
+    "persuasion",
+    "religion",
+    "sleight of hand",
+    "stealth",
+    "survival",
+];
 
 #[derive(Debug, Serialize, Deserialize, sqlx::FromRow, utoipa::ToSchema)]
 pub struct CharacterProficiencyRow {
@@ -23,13 +45,15 @@ pub struct CharacterProficiencyRow {
     pub category: String,
     pub name: String,
     pub proficiency_type: String,
+    pub source: String,
 }
 
-#[derive(Debug, Deserialize, utoipa::ToSchema)]
+#[derive(Debug, Deserialize, Serialize, utoipa::ToSchema)]
 pub struct AddCharacterProficiency {
     pub category: String,
     pub name: String,
     pub proficiency_type: Option<String>,
+    pub source: Option<String>,
 }
 
 #[derive(Debug, Deserialize, utoipa::ToSchema)]
@@ -64,7 +88,7 @@ pub async fn list_character_proficiencies(
 
     let rows = sqlx::query_as!(
         CharacterProficiencyRow,
-        "SELECT * FROM character_proficiencies WHERE character_id = $1 ORDER BY category, name",
+        "SELECT id, character_id, category, name, proficiency_type, source FROM character_proficiencies WHERE character_id = $1 ORDER BY category, name",
         character_id
     )
     .fetch_all(&state.db)
@@ -104,10 +128,19 @@ pub async fn add_character_proficiency(
 
     let category = payload.category.trim().to_lowercase();
     let name = payload.name.trim().to_lowercase();
-    let prof_type = payload
+    let mut prof_type = payload
         .proficiency_type
         .as_deref()
         .unwrap_or("proficiency")
+        .trim()
+        .to_lowercase();
+    if prof_type == "proficient" {
+        prof_type = "proficiency".to_string();
+    }
+    let source = payload
+        .source
+        .as_deref()
+        .unwrap_or("manual")
         .trim()
         .to_lowercase();
 
@@ -119,6 +152,19 @@ pub async fn add_character_proficiency(
 
     if name.is_empty() {
         return Err(AppError::BadRequest("name must not be empty".into()));
+    }
+
+    if category == "skill" && !STANDARD_SKILL_NAMES.contains(&name.as_str()) {
+        return Err(AppError::BadRequest(format!(
+            "Invalid skill '{}': must be one of the 18 standard skills",
+            payload.name
+        )));
+    }
+
+    if !VALID_PROFICIENCY_SOURCES.contains(&source.as_str()) {
+        return Err(AppError::BadRequest(
+            "source must be 'class', 'background', 'species', 'feat', or 'manual'".into(),
+        ));
     }
 
     if prof_type != "proficiency" && prof_type != "expertise" {
@@ -139,26 +185,36 @@ pub async fn add_character_proficiency(
         .await?;
 
         if let Some(existing_row) = existing {
-            return Err(AppError::Conflict(format!(
-                "DUPLICATE_SKILL_REPLACEMENT_REQUIRED: Skill '{}' is already known (type: {}). Pick another skill as a replacement per the 2024 rules.",
-                existing_row.name, existing_row.proficiency_type
-            )));
+            // Direct upgrade to expertise is allowed even if already proficient
+            if existing_row.proficiency_type == "proficiency" && prof_type == "expertise" {
+                tracing::info!(
+                    "Upgrading skill '{}' to expertise for character {}",
+                    name,
+                    character_id
+                );
+            } else {
+                return Err(AppError::Conflict(format!(
+                    "DUPLICATE_SKILL_REPLACEMENT_REQUIRED: Skill '{}' is already known (type: {}). Pick another skill as a replacement per the 2024 rules.",
+                    existing_row.name, existing_row.proficiency_type
+                )));
+            }
         }
     }
 
     let row = sqlx::query_as!(
         CharacterProficiencyRow,
         r#"
-        INSERT INTO character_proficiencies (character_id, category, name, proficiency_type)
-        VALUES ($1, $2, $3, $4)
+        INSERT INTO character_proficiencies (character_id, category, name, proficiency_type, source)
+        VALUES ($1, $2, $3, $4, $5)
         ON CONFLICT (character_id, category, name)
-        DO UPDATE SET proficiency_type = EXCLUDED.proficiency_type
-        RETURNING id, character_id, category, name, proficiency_type
+        DO UPDATE SET proficiency_type = EXCLUDED.proficiency_type, source = EXCLUDED.source
+        RETURNING id, character_id, category, name, proficiency_type, source
         "#,
         character_id,
         category,
         name,
         prof_type,
+        source,
     )
     .fetch_one(&state.db)
     .await?;
@@ -236,10 +292,19 @@ pub async fn add_character_proficiencies_batch(
     for payload in payloads {
         let category = payload.category.trim().to_lowercase();
         let name = payload.name.trim().to_lowercase();
-        let prof_type = payload
+        let mut prof_type = payload
             .proficiency_type
             .as_deref()
             .unwrap_or("proficiency")
+            .trim()
+            .to_lowercase();
+        if prof_type == "proficient" {
+            prof_type = "proficiency".to_string();
+        }
+        let source = payload
+            .source
+            .as_deref()
+            .unwrap_or("manual")
             .trim()
             .to_lowercase();
 
@@ -253,14 +318,22 @@ pub async fn add_character_proficiencies_batch(
             continue;
         }
 
+        if category == "skill" && !STANDARD_SKILL_NAMES.contains(&name.as_str()) {
+            continue;
+        }
+
+        if !VALID_PROFICIENCY_SOURCES.contains(&source.as_str()) {
+            continue;
+        }
+
         if prof_type != "proficiency" && prof_type != "expertise" {
             continue;
         }
 
-        // Skip duplicate skill (replacement handled by frontend)
+        // Allow direct upgrade to expertise even if already exists; skip other duplicates
         if category == "skill" {
             let existing = sqlx::query!(
-                "SELECT id FROM character_proficiencies \
+                "SELECT id, proficiency_type FROM character_proficiencies \
                  WHERE character_id = $1 AND category = 'skill' AND lower(name) = lower($2)",
                 character_id,
                 &name
@@ -268,24 +341,29 @@ pub async fn add_character_proficiencies_batch(
             .fetch_optional(&state.db)
             .await?;
 
-            if existing.is_some() {
-                continue;
+            if let Some(existing_row) = existing {
+                if existing_row.proficiency_type == "proficiency" && prof_type == "expertise" {
+                    // upgrade allowed!
+                } else {
+                    continue;
+                }
             }
         }
 
         let row = sqlx::query_as!(
             CharacterProficiencyRow,
             r#"
-            INSERT INTO character_proficiencies (character_id, category, name, proficiency_type)
-            VALUES ($1, $2, $3, $4)
+            INSERT INTO character_proficiencies (character_id, category, name, proficiency_type, source)
+            VALUES ($1, $2, $3, $4, $5)
             ON CONFLICT (character_id, category, name)
-            DO UPDATE SET proficiency_type = EXCLUDED.proficiency_type
-            RETURNING id, character_id, category, name, proficiency_type
+            DO UPDATE SET proficiency_type = EXCLUDED.proficiency_type, source = EXCLUDED.source
+            RETURNING id, character_id, category, name, proficiency_type, source
             "#,
             character_id,
             category,
             name,
             prof_type,
+            source,
         )
         .fetch_one(&state.db)
         .await?;
@@ -338,7 +416,7 @@ pub async fn update_character_proficiency(
         r#"
         UPDATE character_proficiencies SET proficiency_type = $1
         WHERE id = $2 AND character_id = $3
-        RETURNING id, character_id, category, name, proficiency_type
+        RETURNING id, character_id, category, name, proficiency_type, source
         "#,
         prof_type,
         prof_id,

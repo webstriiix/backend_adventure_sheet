@@ -53,7 +53,8 @@ pub async fn list_classes(
             c.additional_spells,
             c.subclass_title,
             c.edition,
-            c.asi_levels
+            c.asi_levels,
+            c.tool_proficiencies
         FROM classes c
         JOIN sources s ON s.id = c.source_id
         WHERE ($1::text IS NULL OR s.slug = $1)
@@ -99,7 +100,8 @@ pub async fn get_class_detail(
             c.hit_die, c.proficiency_saves, c.spellcasting_ability,
             c.caster_progression, c.weapon_proficiencies, c.armor_proficiencies,
             c.skill_choices, c.starting_equipment, c.multiclass_requirements,
-            c.class_table, c.spell_slots, c.additional_spells, c.subclass_title, c.edition, c.asi_levels
+            c.class_table, c.spell_slots, c.additional_spells, c.subclass_title, c.edition, c.asi_levels,
+            c.tool_proficiencies
         FROM classes c
         JOIN sources s ON s.id = c.source_id
         WHERE c.name = $1 AND s.slug = $2

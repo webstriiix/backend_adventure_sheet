@@ -520,6 +520,51 @@ pub async fn create_character(
         }
     }
 
+    // Validate skills if provided
+    let validated_skills: Option<Vec<(String, String, String)>> =
+        if let Some(ref skills) = payload.skills {
+            let mut list = Vec::with_capacity(skills.len());
+            for s in skills {
+                let skill_norm = s.skill.trim().to_lowercase();
+                if !super::proficiencies::STANDARD_SKILL_NAMES.contains(&skill_norm.as_str()) {
+                    return Err(AppError::BadRequest(format!(
+                        "Invalid skill '{}': must be one of the 18 standard skills",
+                        s.skill
+                    )));
+                }
+                let mut prof_type = s
+                    .level
+                    .as_deref()
+                    .unwrap_or("proficiency")
+                    .trim()
+                    .to_lowercase();
+                if prof_type == "proficient" {
+                    prof_type = "proficiency".to_string();
+                }
+                if prof_type != "proficiency" && prof_type != "expertise" {
+                    return Err(AppError::BadRequest(
+                        "skill level must be 'proficiency' or 'expertise'".into(),
+                    ));
+                }
+                let source = s
+                    .source
+                    .as_deref()
+                    .unwrap_or("manual")
+                    .trim()
+                    .to_lowercase();
+                if !super::proficiencies::VALID_PROFICIENCY_SOURCES.contains(&source.as_str()) {
+                    return Err(AppError::BadRequest(
+                    "skill source must be 'class', 'background', 'species', 'feat', or 'manual'"
+                        .into(),
+                ));
+                }
+                list.push((skill_norm, prof_type, source));
+            }
+            Some(list)
+        } else {
+            None
+        };
+
     let mut tx = state.db.begin().await?;
 
     // Validate class exists inside the transaction before inserting anything
@@ -673,6 +718,25 @@ pub async fn create_character(
     }
 
     tracing::info!(character_id = %char_id, "Saving Wizard Step: Background & Feats");
+
+    if let Some(skills) = validated_skills {
+        for (s_name, s_type, s_source) in skills {
+            sqlx::query!(
+                r#"
+                INSERT INTO character_proficiencies (character_id, category, name, proficiency_type, source)
+                VALUES ($1, 'skill', $2, $3, $4)
+                ON CONFLICT (character_id, category, name)
+                DO UPDATE SET proficiency_type = EXCLUDED.proficiency_type, source = EXCLUDED.source
+                "#,
+                char_id,
+                s_name,
+                s_type,
+                s_source,
+            )
+            .execute(&mut *tx)
+            .await?;
+        }
+    }
 
     tx.commit().await?;
 

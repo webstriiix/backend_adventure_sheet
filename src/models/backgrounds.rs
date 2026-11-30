@@ -16,4 +16,5 @@ pub struct Background {
     pub entries: Value,
     pub image_url: Option<String>,
     pub fluff_text: Option<String>,
+    pub language_proficiencies: Option<Value>,
 }

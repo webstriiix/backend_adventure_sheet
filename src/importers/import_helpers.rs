@@ -280,6 +280,7 @@ pub async fn upsert_class(pool: &PgPool, cls: &Value, source_id: i32) -> anyhow:
     let cantrip_progression = int_array(&cls["cantripProgression"]);
     let spells_known_progression_fixed = int_array(&cls["spellsKnownProgressionFixed"]);
     let feat_progression = cls.get("featProgression");
+    let tool_proficiencies = cls["startingProficiencies"].get("tools");
 
     let row = sqlx::query!(
         r#"
@@ -292,9 +293,9 @@ pub async fn upsert_class(pool: &PgPool, cls: &Value, source_id: i32) -> anyhow:
             spell_slots, additional_spells,
             primary_ability, prepared_spells_progression, prepared_spells_change,
             cantrip_progression, spells_known_progression_fixed, feat_progression,
-            primary_ability_groups
+            primary_ability_groups, tool_proficiencies
         )
-        VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21,$22,$23,$24)
+        VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21,$22,$23,$24,$25)
         ON CONFLICT (name, source_id) DO UPDATE
             SET hit_die = CASE WHEN EXCLUDED.hit_die = -1 THEN classes.hit_die ELSE EXCLUDED.hit_die END,
                 asi_levels = CASE WHEN EXCLUDED.asi_levels IS NULL THEN classes.asi_levels ELSE EXCLUDED.asi_levels END,
@@ -315,7 +316,8 @@ pub async fn upsert_class(pool: &PgPool, cls: &Value, source_id: i32) -> anyhow:
                 cantrip_progression = CASE WHEN EXCLUDED.cantrip_progression IS NULL THEN classes.cantrip_progression ELSE EXCLUDED.cantrip_progression END,
                 spells_known_progression_fixed = CASE WHEN EXCLUDED.spells_known_progression_fixed IS NULL THEN classes.spells_known_progression_fixed ELSE EXCLUDED.spells_known_progression_fixed END,
                 feat_progression = CASE WHEN EXCLUDED.feat_progression IS NULL OR EXCLUDED.feat_progression = 'null'::jsonb THEN classes.feat_progression ELSE EXCLUDED.feat_progression END,
-                primary_ability_groups = CASE WHEN EXCLUDED.primary_ability_groups IS NULL OR EXCLUDED.primary_ability_groups = 'null'::jsonb THEN classes.primary_ability_groups ELSE EXCLUDED.primary_ability_groups END
+                primary_ability_groups = CASE WHEN EXCLUDED.primary_ability_groups IS NULL OR EXCLUDED.primary_ability_groups = 'null'::jsonb THEN classes.primary_ability_groups ELSE EXCLUDED.primary_ability_groups END,
+                tool_proficiencies = CASE WHEN EXCLUDED.tool_proficiencies IS NULL OR EXCLUDED.tool_proficiencies = 'null'::jsonb THEN classes.tool_proficiencies ELSE EXCLUDED.tool_proficiencies END
         RETURNING id
         "#,
         name,
@@ -360,6 +362,7 @@ pub async fn upsert_class(pool: &PgPool, cls: &Value, source_id: i32) -> anyhow:
         &spells_known_progression_fixed,
         feat_progression,
         primary_ability_groups,
+        tool_proficiencies,
     )
     .fetch_one(pool)
     .await?;
