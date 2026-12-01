@@ -7,6 +7,8 @@ pub struct Class {
     pub id: i32,
     pub name: String,
     pub source_slug: String,
+    /// Human-readable source name (`sources.full_name`).
+    pub source_name: String,
     pub hit_die: i32,
     pub proficiency_saves: Vec<String>,
     pub spellcasting_ability: Option<String>,

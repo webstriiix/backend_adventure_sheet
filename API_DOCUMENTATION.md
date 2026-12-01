@@ -173,6 +173,7 @@ List all classes.
     "id": 1,
     "name": "Paladin",
     "source_slug": "PHB",
+    "source_name": "Player's Handbook",
     "hit_die": 10,
     "proficiency_saves": ["wis", "cha"],
     "spellcasting_ability": "cha",
@@ -192,6 +193,7 @@ List all classes.
 ```
 
 **Fields:**
+- `source_slug` / `source_name` — Source badge fields joined from the `sources` table (`slug` and `full_name`). Use `source_slug` to filter to XPHB (`GET /classes?source=XPHB`); `source_name` is the human-readable label for display. The numeric `source_id` is not part of this list response.
 - `class_table` — Raw `classTableGroups` from the source JSON (spell slot tables, channel divinity progression, etc.)
 - `spell_slots` — Extracted `rowsSpellProgression` array; a 2D array of `[level][spell_level]` where `[character_level-1]` gives max slots per spell level (1–9 for full casters, 1–5 for half casters). `null` for non-spellcasters. Use this instead of hardcoding spell slot numbers.
 - `additional_spells` — Always-prepared/known/innate spells granted by class features (e.g., Paladin's Divine Smite at level 2, Find Steed at level 5). These don't count against the spells-prepared limit.
@@ -307,6 +309,8 @@ Search spells. **Limit: 100 results.**
     "id": 1,
     "name": "Divine Smite",
     "source_id": 1,
+    "source_slug": "PHB",
+    "source_name": "Player's Handbook",
     "level": 1,
     "school": "V",
     "casting_time": [{"number": 1, "unit": "bonus"}],
@@ -320,6 +324,9 @@ Search spells. **Limit: 100 results.**
   }
 ]
 ```
+
+**Fields:**
+- `source_slug` / `source_name` — Source badge fields joined from the `sources` table (`slug` and `full_name`). `source_slug` is what the `?source=` filter matches, so clients can request `GET /spells?source=XPHB`; `source_name` is the human-readable label. The numeric `source_id` is kept for backward compatibility.
 
 ---
 
@@ -343,6 +350,8 @@ Search items. **Limit: 100 results.**
     "id": 1,
     "name": "Longsword",
     "source_id": 1,
+    "source_slug": "PHB",
+    "source_name": "Player's Handbook",
     "type": "M",
     "rarity": "none",
     "weight": "3",
@@ -356,6 +365,9 @@ Search items. **Limit: 100 results.**
   }
 ]
 ```
+
+**Fields:**
+- `source_slug` / `source_name` — Source badge fields joined from the `sources` table (`slug` and `full_name`). `source_slug` is what the `?source=` filter matches, so clients can request `GET /items?source=XPHB`; `source_name` is the human-readable label. The numeric `source_id` is kept for backward compatibility.
 
 ---
 

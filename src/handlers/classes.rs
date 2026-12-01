@@ -38,7 +38,8 @@ pub async fn list_classes(
         SELECT
             c.id,
             c.name,
-            s.slug AS source_slug,
+            s.slug AS "source_slug",
+            s.full_name AS "source_name",
             c.hit_die,
             c.proficiency_saves,
             c.spellcasting_ability,
@@ -96,7 +97,7 @@ pub async fn get_class_detail(
         Class,
         r#"
         SELECT
-            c.id, c.name, s.slug AS source_slug,
+            c.id, c.name, s.slug AS "source_slug", s.full_name AS "source_name",
             c.hit_die, c.proficiency_saves, c.spellcasting_ability,
             c.caster_progression, c.weapon_proficiencies, c.armor_proficiencies,
             c.skill_choices, c.starting_equipment, c.multiclass_requirements,
