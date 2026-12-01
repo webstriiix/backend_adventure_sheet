@@ -51,7 +51,11 @@ pub async fn list_spells(
     let rows = sqlx::query_as!(
         Spell,
         r#"
-        SELECT s.* FROM spells s
+        SELECT
+            s.*,
+            src.slug AS "source_slug",
+            src.full_name AS "source_name"
+        FROM spells s
         JOIN sources src ON src.id = s.source_id
         WHERE ($1::text IS NULL OR s.name ILIKE $1)
           AND ($2::text IS NULL OR src.slug = $2)
@@ -86,7 +90,11 @@ pub async fn list_items(
     let rows = sqlx::query_as!(
         Item,
         r#"
-        SELECT i.* FROM items i
+        SELECT
+            i.*,
+            src.slug AS "source_slug",
+            src.full_name AS "source_name"
+        FROM items i
         JOIN sources src ON src.id = i.source_id
         WHERE ($1::text IS NULL OR i.name ILIKE $1)
           AND ($2::text IS NULL OR src.slug = $2)
