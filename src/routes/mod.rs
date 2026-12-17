@@ -175,6 +175,7 @@ fn build_openapi_router(state: &AppState) -> OpenApiRouter<AppState> {
         // ASI & Feats
         .routes(routes!(characters::list_asi_history))
         .routes(routes!(characters::get_progression))
+        .routes(routes!(characters::preview_progression))
         .routes(routes!(characters::list_available_feats))
         .routes(routes!(characters::choose_asi_or_feat))
         // Actions

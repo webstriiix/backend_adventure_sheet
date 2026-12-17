@@ -537,6 +537,16 @@ async fn build_cases(app: &TestApp, token: &str, fx: &Fixtures) -> Vec<Case> {
     }
 
     push(
+        "post /progression/preview",
+        Method::POST,
+        "/progression/preview".to_string(),
+        Some(r#"{"classes":[]}"#.to_string()),
+        "/progression/preview".to_string(),
+        Some("{}".to_string()),
+        422,
+    );
+
+    push(
         "post /characters/{id}/classes",
         Method::POST,
         format!("/characters/{cid}/classes"),
