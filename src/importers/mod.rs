@@ -1,3 +1,4 @@
+pub mod feature_grants;
 pub mod full_json_importer;
 pub mod import_backgrounds;
 pub mod import_classes;
