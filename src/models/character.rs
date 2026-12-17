@@ -603,9 +603,39 @@ pub struct DecisionPoint {
     pub required_count: i32,
     pub current_choices: Vec<ChoiceDetail>,
     pub status: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub grant_key: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub class_name: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub source_slug: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub subclass_short_name: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub options: Option<serde_json::Value>,
+}
+
+#[derive(Debug, serde::Deserialize, utoipa::ToSchema)]
+pub struct ClassLevelInput {
+    pub class_name: String,
+    pub source_slug: String,
+    pub level: i32,
+    #[serde(default)]
+    pub subclass_short_name: Option<String>,
+}
+
+#[derive(Debug, serde::Deserialize, utoipa::ToSchema)]
+pub struct ProgressionPreviewRequest {
+    pub classes: Vec<ClassLevelInput>,
 }
 
 #[derive(Debug, Serialize, utoipa::ToSchema)]
+pub struct ProgressionPreviewResponse {
+    pub total_level: i32,
+    pub decision_points: Vec<DecisionPoint>,
+}
+
+#[derive(Debug, Clone, Serialize, utoipa::ToSchema)]
 pub struct ChoiceDetail {
     pub id: String,
     pub description: String,

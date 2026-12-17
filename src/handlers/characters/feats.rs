@@ -19,6 +19,8 @@ pub struct AddCharacterFeat {
     pub chosen_ability: Option<String>,
     pub source_type: Option<String>,
     pub gained_at_level: Option<i32>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub grant_key: Option<String>,
 }
 
 #[derive(Debug, Serialize, sqlx::FromRow, utoipa::ToSchema)]
@@ -32,6 +34,8 @@ pub struct CharacterFeatRow {
     pub recharge_on: Option<String>,
     pub source_type: String,
     pub gained_at_level: Option<i32>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub grant_key: Option<String>,
 }
 
 // GET /characters/:id/feats
