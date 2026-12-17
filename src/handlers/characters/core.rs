@@ -586,14 +586,14 @@ pub async fn create_character(
             user_id, name, race_id, subrace_id, background_id,
             str, dex, con, int, wis, cha, max_hp, current_hp, temp_hp,
             death_saves_successes, death_saves_failures,
-            cp, sp, ep, gp, pp, languages
+            cp, sp, ep, gp, pp, languages, notes
         )
         VALUES (
             $1, $2, $3, $4, $5,
             $6, $7, $8, $9, $10, $11,
             $12, $12, 0,
-            0, 0, 0, 0, 0, 0, 0,
-            $13
+            0, 0, $13, $14, $15, $16, $17,
+            $18, $19
         )
         RETURNING id
         "#,
@@ -609,7 +609,13 @@ pub async fn create_character(
         payload.wis,
         payload.cha,
         calculated_max_hp,
-        payload.languages.as_deref()
+        payload.cp.unwrap_or(0).max(0),
+        payload.sp.unwrap_or(0).max(0),
+        payload.ep.unwrap_or(0).max(0),
+        payload.gp.unwrap_or(0).max(0),
+        payload.pp.unwrap_or(0).max(0),
+        payload.languages.as_deref(),
+        payload.notes.as_deref()
     )
     .fetch_one(&mut *tx)
     .await?;
