@@ -190,3 +190,30 @@ async fn test_create_character_class_validation_and_hp_calculation(pool: PgPool)
     );
     assert_eq!(char_no_maxhp.current_hp, 6);
 }
+
+#[sqlx::test(migrations = "./migrations")]
+async fn create_character_persists_optional_notes_and_currency(pool: PgPool) {
+    let source_id = common::seed_source(&pool, "XPHB", "Player's Handbook (2024)").await;
+    let class_id = common::seed_class(&pool, "Wizard", source_id).await;
+    let (_user_id, token) =
+        common::create_test_user(&pool, "notes_coin_user", common::TEST_JWT_SECRET).await;
+
+    let app = common::TestApp::new(pool);
+    let body = serde_json::json!({
+        "name": "Coin Scholar",
+        "class_id": class_id,
+        "str": 10, "dex": 10, "con": 10, "int": 16, "wis": 10, "cha": 10,
+        "notes": "Sage scholar",
+        "gp": 55,
+        "sp": 10
+    });
+
+    let (status, resp) = post_json(&app, "/characters", &body.to_string(), Some(&token)).await;
+
+    assert_eq!(status, StatusCode::OK, "Create should succeed: {resp}");
+    let created: Character = serde_json::from_str(&resp).expect("Valid Character JSON");
+    assert_eq!(created.notes.as_deref(), Some("Sage scholar"));
+    assert_eq!(created.gp, 55);
+    assert_eq!(created.sp, 10);
+    assert_eq!(created.cp, 0);
+}

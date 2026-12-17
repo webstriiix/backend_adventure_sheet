@@ -338,6 +338,18 @@ pub struct CreateCharacter {
     pub background_feat_id: Option<i32>,
     pub languages: Option<Vec<String>>,
     pub skills: Option<Vec<CreateCharacterSkill>>,
+    #[serde(default)]
+    pub notes: Option<String>,
+    #[serde(default)]
+    pub cp: Option<i32>,
+    #[serde(default)]
+    pub sp: Option<i32>,
+    #[serde(default)]
+    pub ep: Option<i32>,
+    #[serde(default)]
+    pub gp: Option<i32>,
+    #[serde(default)]
+    pub pp: Option<i32>,
 }
 
 #[derive(Debug, Deserialize, utoipa::ToSchema)]
