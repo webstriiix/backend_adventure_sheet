@@ -13,6 +13,7 @@ pub mod resources;
 pub mod rests;
 pub mod spellcasting;
 pub mod spells;
+pub mod weapon_masteries;
 
 pub use actions::*;
 pub use asi::*;
@@ -29,6 +30,7 @@ pub use resources::*;
 pub use rests::*;
 pub use spellcasting::*;
 pub use spells::*;
+pub use weapon_masteries::*;
 
 use crate::{
     db::AppState,

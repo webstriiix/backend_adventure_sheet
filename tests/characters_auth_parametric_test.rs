@@ -106,6 +106,10 @@ const PAYLOADS: &[(&str, &str)] = &[
         "post /characters/{id}/race-lineage",
         r#"{"race_lineage_id":1}"#,
     ),
+    (
+        "put /characters/{id}/weapon-masteries",
+        r#"{"masteries":[]}"#,
+    ),
 ];
 
 /// Deterministic value for every OpenAPI path parameter used under /characters.
@@ -199,8 +203,8 @@ async fn test_all_character_endpoints_without_token_return_401(pool: PgPool) {
     // `/characters` route that is missing here is immediately visible.
     assert_eq!(
         endpoints.len(),
-        51,
-        "Parametric test must cover exactly all 51 character routes, got {}. Endpoints: {:#?}",
+        53,
+        "Parametric test must cover exactly all 53 character routes, got {}. Endpoints: {:#?}",
         endpoints.len(),
         endpoints
     );

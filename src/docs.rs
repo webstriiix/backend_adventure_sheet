@@ -25,6 +25,7 @@ use crate::{
             SkillSheet, SpellSlotLevelInfo, SpellSlotTableKind, SpellcastingSheet,
             SpellcastingSlotsResponse, TempHpResponse, TempHpResultInfo, UpdateCharacter,
             UpdateClassLevelRequest, UpdateHitDice, UpdatePactSlotsRequest, UpdateSpellSlot,
+            WeaponMasteryChoice,
         },
         class::{
             Class, ClassDetail, ClassFeature, ClassResources, Subclass, SubclassFeature,
@@ -142,6 +143,9 @@ use utoipa::OpenApi;
             ProgressionManifest,
             ProgressionPreviewRequest,
             ProgressionPreviewResponse,
+            WeaponMasteryChoice,
+            crate::handlers::characters::weapon_masteries::SetWeaponMasteriesRequest,
+            crate::handlers::characters::weapon_masteries::WeaponMasteryItemInput,
             DecisionPoint,
             ChoiceDetail,
             ActionItem,
