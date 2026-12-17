@@ -112,3 +112,57 @@ async fn invalid_grant_type_is_rejected_by_check_constraint(pool: PgPool) {
         "invalid grant_type must fail CHECK constraint"
     );
 }
+
+#[sqlx::test(migrations = "./migrations")]
+async fn feature_grants_covers_all_xphb_classes_asi_and_epic_boon(pool: PgPool) {
+    let seeded = seed_feature_grants(&pool)
+        .await
+        .expect("seed feature grants");
+    assert_eq!(seeded, 86);
+
+    let xphb_classes = [
+        ("Barbarian", 4i64),
+        ("Bard", 4),
+        ("Cleric", 4),
+        ("Druid", 4),
+        ("Fighter", 6),
+        ("Monk", 4),
+        ("Paladin", 4),
+        ("Ranger", 4),
+        ("Rogue", 5),
+        ("Sorcerer", 4),
+        ("Warlock", 4),
+        ("Wizard", 4),
+    ];
+
+    for (cls, expected_asi) in xphb_classes {
+        let asi_count: i64 = sqlx::query_scalar(
+            "SELECT COUNT(*) FROM feature_grants WHERE source_slug = 'XPHB' AND class_name = $1 AND grant_type = 'asi'",
+        )
+        .bind(cls)
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+        assert_eq!(asi_count, expected_asi, "ASI count mismatch for {cls}");
+
+        let epic_count: i64 = sqlx::query_scalar(
+            "SELECT COUNT(*) FROM feature_grants WHERE source_slug = 'XPHB' AND class_name = $1 AND grant_type = 'epic_boon' AND level = 19",
+        )
+        .bind(cls)
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+        assert_eq!(epic_count, 1, "Epic Boon L19 missing for {cls}");
+    }
+
+    let scholar_opts: Option<serde_json::Value> = sqlx::query_scalar(
+        "SELECT options FROM feature_grants WHERE grant_key = 'subclass:tacticianr20:tactician:scholar:bonus_proficiencies:3:skill'",
+    )
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    assert_eq!(
+        scholar_opts,
+        Some(serde_json::json!(["Arcana", "History", "Investigation"]))
+    );
+}
