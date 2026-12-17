@@ -99,6 +99,10 @@ const PAYLOADS: &[(&str, &str)] = &[
         "post /characters/{id}/race-lineage",
         r#"{"race_lineage_id":1}"#,
     ),
+    (
+        "put /characters/{id}/weapon-masteries",
+        r#"{"masteries":[]}"#,
+    ),
 ];
 
 fn param_value(name: &str, char_id: &str) -> String {

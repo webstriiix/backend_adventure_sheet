@@ -575,7 +575,7 @@ pub struct AsiChoiceRequest {
 
 // ── Progression Manifest ─────────────────────────────────────
 
-#[derive(Debug, Serialize, Deserialize, sqlx::FromRow)]
+#[derive(Debug, Serialize, Deserialize, sqlx::FromRow, utoipa::ToSchema)]
 pub struct WeaponMasteryChoice {
     pub id: i64,
     pub character_id: Uuid,

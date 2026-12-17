@@ -547,6 +547,26 @@ async fn build_cases(app: &TestApp, token: &str, fx: &Fixtures) -> Vec<Case> {
     );
 
     push(
+        "get /characters/{id}/weapon-masteries",
+        Method::GET,
+        format!("/characters/{cid}/weapon-masteries"),
+        None,
+        "/characters/00000000-0000-0000-0000-0000000000ff/weapon-masteries".to_string(),
+        None,
+        404,
+    );
+
+    push(
+        "put /characters/{id}/weapon-masteries",
+        Method::PUT,
+        format!("/characters/{cid}/weapon-masteries"),
+        Some(r#"{"masteries":[{"mastery_name":"Dagger (Nick)","source_level":1}]}"#.to_string()),
+        format!("/characters/{cid}/weapon-masteries"),
+        Some("{}".to_string()),
+        422,
+    );
+
+    push(
         "post /characters/{id}/classes",
         Method::POST,
         format!("/characters/{cid}/classes"),
