@@ -28,6 +28,8 @@ fn spec_state(pool: sqlx::PgPool) -> adventure_sheets::db::AppState {
             port: 8080,
             enable_swagger: true,
             admin_token: Some("test-admin-token-12345".to_string()),
+            enable_signup: true,
+            require_login: false,
         },
     }
 }

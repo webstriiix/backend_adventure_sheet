@@ -282,6 +282,8 @@ async fn test_level_up_auto_method_with_injected_rng(pool: PgPool) {
             port: 8080,
             enable_swagger: false,
             admin_token: None,
+            enable_signup: true,
+            require_login: false,
         },
     };
 

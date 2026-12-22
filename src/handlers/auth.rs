@@ -38,6 +38,7 @@ pub struct AuthResponse {
     responses(
         (status = 201, description = "User registered successfully", body = AuthResponse),
         (status = 400, description = "Bad request: invalid input format", body = ErrorResponse),
+        (status = 403, description = "Forbidden: signup is closed on this server", body = ErrorResponse),
         (status = 409, description = "Conflict: username or email already exists", body = ErrorResponse),
         (status = 422, description = "Unprocessable: JSON deserialization failed"),
         (status = 500, description = "Internal server error", body = ErrorResponse)
@@ -47,6 +48,12 @@ pub async fn signup(
     State(state): State<AppState>,
     ValidatedJson(payload): ValidatedJson<AuthPayload>,
 ) -> Result<impl IntoResponse> {
+    if !state.config.enable_signup {
+        return Err(AppError::Forbidden(
+            "Signup is closed on this server".into(),
+        ));
+    }
+
     // 0. Reject clearly malformed credentials before touching the database.
     //    Without this the endpoint happily creates accounts with an empty
     //    username or a password of one character, which the documented 400
@@ -59,25 +66,7 @@ pub async fn signup(
             "username must be 1-64 characters".into(),
         ));
     }
-    // Deliberately loose: one '@' with a non-empty local part and a dotted domain.
-    let email_ok = match email.split_once('@') {
-        Some((local, domain)) => {
-            !local.is_empty()
-                && domain.contains('.')
-                && !domain.starts_with('.')
-                && !domain.ends_with('.')
-                && !email.contains(' ')
-        }
-        None => false,
-    };
-    if !email_ok || email.len() > 254 {
-        return Err(AppError::BadRequest("email is not a valid address".into()));
-    }
-    if payload.password.chars().count() < 8 {
-        return Err(AppError::BadRequest(
-            "password must be at least 8 characters".into(),
-        ));
-    }
+    auth::check_credentials(email, &payload.password).map_err(AppError::BadRequest)?;
 
     // 1. Check if user exists
     let exists = sqlx::query!(
@@ -151,6 +140,13 @@ pub async fn login(
 
     // 2. Verify password
     if !auth::verify_password(&payload.password, &user.password_hash) {
+        return Err(AppError::Unauthorized);
+    }
+
+    // The password of the seeded test account is public, so a private server
+    // must not accept it, even after a copied database brought it along.
+    if !state.config.enable_signup && user.password_hash == auth::SEEDED_TEST_HASH {
+        tracing::warn!("Refused a login with the public test password");
         return Err(AppError::Unauthorized);
     }
 
