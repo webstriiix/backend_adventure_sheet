@@ -6,6 +6,7 @@ pub struct OptionalFeature {
     pub id: i32,
     pub name: String,
     pub source_id: i32,
+    pub source_slug: String,
     pub feature_type: String,
     pub prerequisite: Option<Value>,
     pub entries: Value,

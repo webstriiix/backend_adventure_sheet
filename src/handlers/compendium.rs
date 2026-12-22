@@ -54,7 +54,17 @@ pub async fn list_spells(
         SELECT
             s.*,
             src.slug AS "source_slug",
-            src.full_name AS "source_name"
+            src.full_name AS "source_name",
+            COALESCE(
+                (SELECT jsonb_agg(
+                            jsonb_build_object('id', c.id, 'name', c.name, 'source', cs.slug)
+                            ORDER BY c.name, cs.slug)
+                 FROM spell_classes sc
+                 JOIN classes c ON c.id = sc.class_id
+                 JOIN sources cs ON cs.id = c.source_id
+                 WHERE sc.spell_id = s.id),
+                '[]'::jsonb
+            ) AS "classes!"
         FROM spells s
         JOIN sources src ON src.id = s.source_id
         WHERE ($1::text IS NULL OR s.name ILIKE $1)
@@ -371,7 +381,9 @@ pub async fn list_optional_features(
     let rows = sqlx::query_as!(
         OptionalFeature,
         r#"
-        SELECT of.* FROM optional_features of
+        SELECT of.id, of.name, of.source_id, src.slug AS source_slug,
+               of.feature_type, of.prerequisite, of.entries
+        FROM optional_features of
         JOIN sources src ON src.id = of.source_id
         WHERE ($1::text IS NULL OR of.name ILIKE $1)
           AND ($2::text IS NULL OR src.slug = $2)

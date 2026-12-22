@@ -124,6 +124,8 @@ fn build_openapi_router(state: &AppState) -> OpenApiRouter<AppState> {
         ))
         .routes(routes!(characters::update_character_class))
         .routes(routes!(characters::level_up_character_class))
+        .routes(routes!(characters::level_down_character_class))
+        .routes(routes!(characters::remove_character_class))
         // Character feats
         .routes(routes!(
             characters::list_character_feats,
@@ -138,6 +140,10 @@ fn build_openapi_router(state: &AppState) -> OpenApiRouter<AppState> {
         .routes(routes!(
             characters::update_character_spell,
             characters::remove_character_spell
+        ))
+        .routes(routes!(
+            characters::update_character_spell_entry,
+            characters::remove_character_spell_entry
         ))
         // Character inventory
         .routes(routes!(
@@ -175,6 +181,15 @@ fn build_openapi_router(state: &AppState) -> OpenApiRouter<AppState> {
         // ASI & Feats
         .routes(routes!(characters::list_asi_history))
         .routes(routes!(characters::get_progression))
+        .routes(routes!(characters::preview_progression))
+        .routes(routes!(
+            characters::get_weapon_masteries,
+            characters::set_weapon_masteries
+        ))
+        .routes(routes!(
+            characters::get_character_optional_features,
+            characters::set_character_optional_features
+        ))
         .routes(routes!(characters::list_available_feats))
         .routes(routes!(characters::choose_asi_or_feat))
         // Actions

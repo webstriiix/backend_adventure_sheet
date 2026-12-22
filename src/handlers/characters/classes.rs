@@ -155,7 +155,7 @@ pub async fn add_character_class(
                c.str, c.dex, c.con, c.int, c.wis, c.cha,
                c.max_hp, c.current_hp, c.temp_hp, c.inspiration, c.notes,
                c.death_saves_successes, c.death_saves_failures,
-               c.cp, c.sp, c.ep, c.gp, c.pp, c.created_at, c.updated_at, c.languages
+               c.cp, c.sp, c.ep, c.gp, c.pp, c.created_at, c.updated_at, c.languages, c.size
         FROM characters c
         LEFT JOIN character_classes cc ON cc.character_id = c.id AND cc.is_primary = true
         WHERE c.id = $1
@@ -246,7 +246,7 @@ pub async fn add_character_class(
                c.str, c.dex, c.con, c.int, c.wis, c.cha,
                c.max_hp, c.current_hp, c.temp_hp, c.inspiration, c.notes,
                c.death_saves_successes, c.death_saves_failures,
-               c.cp, c.sp, c.ep, c.gp, c.pp, c.created_at, c.updated_at, c.languages
+               c.cp, c.sp, c.ep, c.gp, c.pp, c.created_at, c.updated_at, c.languages, c.size
         FROM characters c
         LEFT JOIN character_classes cc ON cc.character_id = c.id AND cc.is_primary = true
         WHERE c.id = $1
@@ -367,7 +367,7 @@ pub async fn update_character_class(
                c.str, c.dex, c.con, c.int, c.wis, c.cha,
                c.max_hp, c.current_hp, c.temp_hp, c.inspiration, c.notes,
                c.death_saves_successes, c.death_saves_failures,
-               c.cp, c.sp, c.ep, c.gp, c.pp, c.created_at, c.updated_at, c.languages
+               c.cp, c.sp, c.ep, c.gp, c.pp, c.created_at, c.updated_at, c.languages, c.size
         FROM characters c
         LEFT JOIN character_classes cc ON cc.character_id = c.id AND cc.is_primary = true
         WHERE c.id = $1
@@ -592,7 +592,7 @@ pub async fn level_up_character_class_with_rng<R: rand::RngCore + Send>(
                c.str, c.dex, c.con, c.int, c.wis, c.cha,
                c.max_hp, c.current_hp, c.temp_hp, c.inspiration, c.notes,
                c.death_saves_successes, c.death_saves_failures,
-               c.cp, c.sp, c.ep, c.gp, c.pp, c.created_at, c.updated_at, c.languages
+               c.cp, c.sp, c.ep, c.gp, c.pp, c.created_at, c.updated_at, c.languages, c.size
         FROM characters c
         LEFT JOIN character_classes cc ON cc.character_id = c.id AND cc.is_primary = true
         WHERE c.id = $1
