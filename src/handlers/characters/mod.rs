@@ -67,7 +67,7 @@ impl FromRequestParts<AppState> for AuthUser {
 }
 
 /// Shared bearer-token parsing used by AuthUser extraction.
-fn extract_user_id(headers: &HeaderMap, secret: &str) -> Result<Uuid> {
+pub(crate) fn extract_user_id(headers: &HeaderMap, secret: &str) -> Result<Uuid> {
     let auth_header = headers
         .get("Authorization")
         .and_then(|h| h.to_str().ok())
