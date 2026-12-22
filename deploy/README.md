@@ -21,20 +21,14 @@ comes along with the copied database.
 
    It only reads the local database. It asks for the Neon address and for the
    email and password of your account on the new server.
-3. **GitHub token for Render**: the image is private. Create a
-   [classic token](https://github.com/settings/tokens/new?scopes=read:packages&description=Render)
-   with only `read:packages`.
-4. **Render**: create a *Web Service* from an *existing image*,
-   `ghcr.io/webstriiix/backend_adventure_sheet:latest`, with that token as the
-   credential. Pick the same region as Neon and the *Free* plan. Set the health
-   check path to `/api/v1/check_health` and these variables:
-
-   | Variable | Value |
-   |---|---|
-   | `DATABASE_URL` | the Neon address, with `sslmode=verify-full` |
-   | `JWT_SECRET` | the output of `openssl rand -base64 48`, not the local one |
-
-5. **Automatic updates** (optional): copy the *Deploy Hook* address from the
+3. **Render**: open
+   [the deploy link](https://render.com/deploy?repo=https://github.com/webstriiix/backend_adventure_sheet)
+   and paste the same Neon address as `DATABASE_URL`. Everything else comes from
+   [render.yaml](../render.yaml), including a new random `JWT_SECRET`. The image is
+   public and holds no secrets or game data, so Render needs no GitHub token.
+   Changing `sslmode=require` to `sslmode=verify-full` in the address also checks
+   that the server on the other side really is Neon.
+4. **Automatic updates** (optional): copy the *Deploy Hook* address from the
    Render settings into a repository secret named `RENDER_DEPLOY_HOOK`.
 
 `ADMIN_TOKEN` can stay unset. Importing over the internet is then impossible.

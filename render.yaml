@@ -1,0 +1,16 @@
+# Lets Render create the server in one step: https://render.com/deploy?repo=https://github.com/webstriiix/backend_adventure_sheet
+# See deploy/README.md.
+services:
+  - type: web
+    name: adventure-sheet
+    runtime: image
+    image:
+      url: ghcr.io/webstriiix/backend_adventure_sheet:latest
+    plan: free
+    region: singapore
+    healthCheckPath: /api/v1/check_health
+    envVars:
+      - key: DATABASE_URL
+        sync: false # Render asks for it
+      - key: JWT_SECRET
+        generateValue: true
