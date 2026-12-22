@@ -211,8 +211,7 @@ pub async fn short_rest_with_rng<R: rand::RngCore + Send>(
 
     // Pact Magic slots recover on a short rest.
     // Source: adventure_sheet_json/data/class/class-warlock.json, XPHB
-    // "Pact Magic > Spell Slots": every Pact Magic
-    // slot returns on a short or long rest.
+    // "Pact Magic > Spell Slots" (a long rest restores them too).
     // Regular spell slots are not restored by a short rest; per
     // adventure_sheet_json/data/book/book-xphb.json Chapter 7 "Spell Slots",
     // only a long rest does that.
