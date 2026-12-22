@@ -52,6 +52,8 @@ cp .env.example .env
 | `DATABASE_URL` | PostgreSQL connection string e.g. `postgres://user:password@localhost/adventure_sheet_DB` |
 | `JWT_SECRET` | Secret key used to sign JWT tokens |
 | `PORT` | Port the server listens on (defaults to `8080`) |
+| `ENABLE_SIGNUP` | `false` closes signup and refuses the public test account (defaults to `true`; `false` in the Docker image) |
+| `REQUIRE_LOGIN` | `true` serves the compendium only to logged-in users (defaults to `false`; `true` in the Docker image) |
 
 ### 3. Start the database
 
@@ -70,6 +72,11 @@ cargo run
 ```
 
 Migrations are applied automatically on startup. The API will be available at `http://localhost:8080`.
+
+## Hosting
+
+[deploy/README.md](./deploy/README.md) describes how to run a private server for
+free on Render and Neon, from a binary that GitHub Actions compiles.
 
 ## API
 

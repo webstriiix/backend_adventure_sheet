@@ -19,7 +19,7 @@ thiserror = "2.0.18"
 subtle = "2.6.1"
 tokio = { version = "1.49.0", features = ["full"] }
 tower = "0.5.3"
-tower-http = { version = "0.6.8", features = ["cors", "fs", "trace"] }
+tower-http = { version = "0.6.8", features = ["compression-gzip", "cors", "fs", "trace"] }
 tracing = "0.1.44"
 tracing-subscriber = { version = "0.3.22", features = ["env-filter"] }
 uuid = { version = "1.20.0", features = ["v4", "serde"] }
