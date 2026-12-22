@@ -86,6 +86,7 @@ use utoipa::OpenApi;
             feats::UpdateFeatureUses,
             char_spells::AddCharacterSpell,
             char_spells::UpdateCharacterSpell,
+            char_spells::UpdateCharacterSpellEntry,
             char_spells::CharacterSpellRow,
             inventory::AddInventoryItem,
             inventory::UpdateInventoryItem,
@@ -146,6 +147,9 @@ use utoipa::OpenApi;
             WeaponMasteryChoice,
             crate::handlers::characters::weapon_masteries::SetWeaponMasteriesRequest,
             crate::handlers::characters::weapon_masteries::WeaponMasteryItemInput,
+            crate::handlers::characters::optional_features::CharacterOptionalFeature,
+            crate::handlers::characters::optional_features::OptionalFeaturePick,
+            crate::handlers::characters::optional_features::SetOptionalFeaturesRequest,
             DecisionPoint,
             ChoiceDetail,
             ActionItem,
@@ -155,6 +159,8 @@ use utoipa::OpenApi;
             proficiencies::UpdateCharacterProficiency,
             race_options::CreateCharacterRaceOption,
             race_lineage::SelectRaceLineage,
+            crate::handlers::characters::class_shrink::ClassShrinkResponse,
+            crate::handlers::characters::class_shrink::LevelDownRequest,
         )
     ),
     info(

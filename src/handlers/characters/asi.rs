@@ -94,7 +94,7 @@ pub async fn list_available_feats(
                c.str, c.dex, c.con, c.int, c.wis, c.cha,
                c.max_hp, c.current_hp, c.temp_hp, c.inspiration, c.notes,
                c.death_saves_successes, c.death_saves_failures,
-               c.cp, c.sp, c.ep, c.gp, c.pp, c.created_at, c.updated_at, c.languages
+               c.cp, c.sp, c.ep, c.gp, c.pp, c.created_at, c.updated_at, c.languages, c.size
         FROM characters c
         LEFT JOIN character_classes cc ON cc.character_id = c.id AND cc.is_primary = true
         WHERE c.id = $1
@@ -280,36 +280,74 @@ pub async fn choose_asi_or_feat(
         level
     };
 
-    // ── Validate against progression rules ──
-    let class_info = sqlx::query!(
+    // ── Validate against progression rules across all character classes ──
+    let class_rows = sqlx::query!(
         r#"
-        SELECT c.asi_levels
+        SELECT cc.class_id, cc.level, cc.is_primary, c.asi_levels
         FROM character_classes cc
         JOIN classes c ON c.id = cc.class_id
-        WHERE cc.character_id = $1 AND cc.is_primary = true
+        WHERE cc.character_id = $1
+        ORDER BY cc.is_primary DESC, cc.class_id ASC
         "#,
         character_id
     )
-    .fetch_optional(&state.db)
+    .fetch_all(&state.db)
     .await?;
 
-    let asi_levels = class_info
-        .as_ref()
-        .and_then(|r| r.asi_levels.as_ref())
-        .cloned()
-        .unwrap_or_default();
+    let has_asi_at = |asi: &Option<Vec<i32>>| {
+        asi.as_ref()
+            .is_some_and(|levels| levels.contains(&resolved_level))
+    };
 
-    if !asi_levels.contains(&resolved_level) {
-        return Err(crate::error::AppError::BadRequest(format!(
-            "Level {} is not a valid ASI level for this class",
-            resolved_level
-        )));
+    let resolved_class_id: Option<i32> = if let Some(requested) = payload.class_id {
+        let row = class_rows
+            .iter()
+            .find(|r| r.class_id == requested)
+            .ok_or_else(|| {
+                crate::error::AppError::BadRequest("Character does not have this class".into())
+            })?;
+        if !has_asi_at(&row.asi_levels) {
+            return Err(crate::error::AppError::BadRequest(format!(
+                "Level {} is not a valid ASI level for this class",
+                resolved_level
+            )));
+        }
+        if resolved_level > row.level {
+            return Err(crate::error::AppError::BadRequest(format!(
+                "Class level {} has not reached ASI level {}",
+                row.level, resolved_level
+            )));
+        }
+        Some(requested)
+    } else {
+        // Same rule as the migration backfill: a class whose ASI table has this level
+        // and whose level reached it (primary preferred).
+        class_rows
+            .iter()
+            .find(|r| has_asi_at(&r.asi_levels) && r.level >= resolved_level)
+            .map(|r| r.class_id)
+    };
+
+    if resolved_class_id.is_none() {
+        let asi_levels: Vec<i32> = class_rows
+            .iter()
+            .filter_map(|r| r.asi_levels.clone())
+            .flatten()
+            .collect();
+
+        if !asi_levels.contains(&resolved_level) {
+            return Err(crate::error::AppError::BadRequest(format!(
+                "Level {} is not a valid ASI level for this class",
+                resolved_level
+            )));
+        }
     }
 
     let existing = sqlx::query_scalar!(
-        "SELECT COUNT(*) FROM character_asi_choices WHERE character_id = $1 AND level = $2",
+        "SELECT COUNT(*) FROM character_asi_choices WHERE character_id = $1 AND level = $2 AND COALESCE(class_id, 0) = COALESCE($3, 0)",
         character_id,
         resolved_level,
+        resolved_class_id,
     )
     .fetch_one(&state.db)
     .await?
@@ -355,12 +393,13 @@ pub async fn choose_asi_or_feat(
         sqlx::query!(
             r#"
             INSERT INTO character_asi_choices
-                (character_id, level, bump_str, bump_dex, bump_con, bump_int, bump_wis, bump_cha, feat_id)
-            VALUES ($1, $2, 0, 0, 0, 0, 0, 0, $3)
+                (character_id, level, bump_str, bump_dex, bump_con, bump_int, bump_wis, bump_cha, feat_id, class_id)
+            VALUES ($1, $2, 0, 0, 0, 0, 0, 0, $3, $4)
             "#,
             character_id,
             resolved_level,
             feat_id,
+            resolved_class_id,
         )
         .execute(&state.db)
         .await?;
@@ -386,8 +425,8 @@ pub async fn choose_asi_or_feat(
         sqlx::query!(
             r#"
             INSERT INTO character_asi_choices
-                (character_id, level, bump_str, bump_dex, bump_con, bump_int, bump_wis, bump_cha)
-            VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
+                (character_id, level, bump_str, bump_dex, bump_con, bump_int, bump_wis, bump_cha, class_id)
+            VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
             "#,
             character_id,
             resolved_level,
@@ -397,6 +436,7 @@ pub async fn choose_asi_or_feat(
             bump_int,
             bump_wis,
             bump_cha,
+            resolved_class_id,
         )
         .execute(&state.db)
         .await?;
@@ -431,7 +471,7 @@ pub async fn choose_asi_or_feat(
                c.str, c.dex, c.con, c.int, c.wis, c.cha,
                c.max_hp, c.current_hp, c.temp_hp, c.inspiration, c.notes,
                c.death_saves_successes, c.death_saves_failures,
-               c.cp, c.sp, c.ep, c.gp, c.pp, c.created_at, c.updated_at, c.languages
+               c.cp, c.sp, c.ep, c.gp, c.pp, c.created_at, c.updated_at, c.languages, c.size
         FROM characters c
         LEFT JOIN character_classes cc ON cc.character_id = c.id AND cc.is_primary = true
         WHERE c.id = $1

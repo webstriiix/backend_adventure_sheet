@@ -20,4 +20,6 @@ pub struct Spell {
     pub entries_higher_lvl: Option<Value>, // JSONB
     pub ritual: bool,
     pub concentration: bool,
+    /// Classes with this spell on their list: `[{ id, name, source }]`.
+    pub classes: Value,
 }

@@ -36,6 +36,9 @@ pub struct CharacterFeatRow {
     pub gained_at_level: Option<i32>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub grant_key: Option<String>,
+    /// Spell list this feat grants from (e.g. `Wizard` for Magic Initiate).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub spell_list: Option<String>,
 }
 
 // GET /characters/:id/feats
@@ -124,8 +127,8 @@ pub async fn add_character_feat(
         CharacterFeatRow,
         r#"
         INSERT INTO character_feats
-            (character_id, feat_id, chosen_ability, uses_remaining, uses_max, recharge_on, source_type, gained_at_level)
-        VALUES ($1, $2, $3, $4, $4, $5, $6, $7)
+            (character_id, feat_id, chosen_ability, uses_remaining, uses_max, recharge_on, source_type, gained_at_level, grant_key)
+        VALUES ($1, $2, $3, $4, $4, $5, $6, $7, $8)
         RETURNING *
         "#,
         character_id,
@@ -135,6 +138,7 @@ pub async fn add_character_feat(
         feat.recharge_on,
         payload.source_type.as_deref().unwrap_or("level"),
         payload.gained_at_level,
+        payload.grant_key,
     )
     .fetch_one(&state.db)
     .await?;

@@ -123,6 +123,19 @@ pub struct Character {
     pub created_at: DateTime<Utc>,
     pub updated_at: DateTime<Utc>,
     pub languages: Option<Vec<String>>,
+    /// `null` when the character has the size of its species.
+    pub size: Option<String>,
+}
+
+/// Creature sizes, from small to large.
+pub const SIZES: [&str; 6] = ["Tiny", "Small", "Medium", "Large", "Huge", "Gargantuan"];
+
+/// The stored spelling of a size, e.g. "Medium" for "medium".
+pub fn parse_size(size: &str) -> std::result::Result<&'static str, String> {
+    SIZES
+        .into_iter()
+        .find(|s| s.eq_ignore_ascii_case(size.trim()))
+        .ok_or_else(|| format!("size must be one of: {}", SIZES.join(", ")))
 }
 
 #[derive(Debug, Serialize, Deserialize, sqlx::FromRow, utoipa::ToSchema)]
@@ -315,6 +328,9 @@ pub struct CreateCharacterSkill {
     pub skill: String,
     pub level: Option<String>,
     pub source: Option<String>,
+    /// Grant key of the feature choice that produced this skill (optional).
+    #[serde(default)]
+    pub grant_key: Option<String>,
 }
 
 #[derive(Debug, Deserialize, utoipa::ToSchema)]
@@ -350,6 +366,9 @@ pub struct CreateCharacter {
     pub gp: Option<i32>,
     #[serde(default)]
     pub pp: Option<i32>,
+    /// `Tiny` to `Gargantuan`. Left out: the size of the species.
+    #[serde(default)]
+    pub size: Option<String>,
 }
 
 #[derive(Debug, Deserialize, utoipa::ToSchema)]
@@ -380,6 +399,9 @@ pub struct UpdateCharacter {
     pub gp: Option<i32>,
     pub pp: Option<i32>,
     pub languages: Option<Vec<String>>,
+    /// `null` keeps the size, an empty string goes back to that of the species.
+    #[serde(default)]
+    pub size: Option<String>,
 }
 
 #[derive(Debug, Deserialize, utoipa::ToSchema)]
@@ -569,6 +591,7 @@ pub struct AsiChoice {
     pub bump_wis: i32,
     pub bump_cha: i32,
     pub feat_id: Option<i32>,
+    pub class_id: Option<i32>,
     pub created_at: chrono::DateTime<Utc>,
 }
 
@@ -583,6 +606,9 @@ pub struct AsiChoiceRequest {
     pub feat_id: Option<i32>,
     pub source_type: Option<String>,
     pub gained_at_level: Option<i32>,
+    /// Class the ASI belongs to. Optional: resolved from the character's classes when omitted.
+    #[serde(default)]
+    pub class_id: Option<i32>,
 }
 
 // ── Progression Manifest ─────────────────────────────────────
@@ -930,6 +956,7 @@ mod tests {
             feat_id: None,
             source_type: None,
             gained_at_level: None,
+            class_id: None,
         };
         assert!(req.validate().is_ok());
     }
@@ -946,6 +973,7 @@ mod tests {
             feat_id: None,
             source_type: None,
             gained_at_level: None,
+            class_id: None,
         };
         assert!(req.validate().is_ok());
     }
@@ -962,6 +990,7 @@ mod tests {
             feat_id: None,
             source_type: None,
             gained_at_level: None,
+            class_id: None,
         };
         assert!(req.validate().is_err());
     }
@@ -978,6 +1007,7 @@ mod tests {
             feat_id: None,
             source_type: None,
             gained_at_level: None,
+            class_id: None,
         };
         assert!(req.validate().is_err());
     }
@@ -994,6 +1024,7 @@ mod tests {
             feat_id: Some(42),
             source_type: None,
             gained_at_level: None,
+            class_id: None,
         };
         assert!(req.validate().is_err());
     }
@@ -1010,6 +1041,7 @@ mod tests {
             feat_id: Some(42),
             source_type: None,
             gained_at_level: None,
+            class_id: None,
         };
         assert!(req.validate().is_ok());
     }
@@ -1026,6 +1058,7 @@ mod tests {
             feat_id: None,
             source_type: None,
             gained_at_level: None,
+            class_id: None,
         };
         assert!(req.validate().is_err());
     }
@@ -1042,6 +1075,7 @@ mod tests {
             feat_id: None,
             source_type: None,
             gained_at_level: None,
+            class_id: None,
         };
         assert!(req.validate().is_err());
     }
@@ -1058,6 +1092,7 @@ mod tests {
             feat_id: None,
             source_type: None,
             gained_at_level: None,
+            class_id: None,
         };
         assert!(req.validate().is_err());
     }

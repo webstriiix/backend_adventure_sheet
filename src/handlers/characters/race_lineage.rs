@@ -152,15 +152,11 @@ async fn resolve_chosen_cantrip(
             ));
         }
 
-        let spell_id = sqlx::query_scalar!(
-            "SELECT id FROM spells WHERE name ILIKE $1 AND level = 0",
-            name
-        )
-        .fetch_optional(pool)
-        .await?
-        .ok_or_else(|| {
-            AppError::BadRequest("chosen_cantrip_name not found or is not a cantrip".into())
-        })?;
+        let spell_id = find_lineage_spell(pool, name, lineage.source_id, true)
+            .await?
+            .ok_or_else(|| {
+                AppError::BadRequest("chosen_cantrip_name not found or is not a cantrip".into())
+            })?;
         return Ok(Some(spell_id));
     }
 
@@ -176,20 +172,46 @@ async fn resolve_chosen_cantrip(
         return Ok(None);
     };
 
+    find_lineage_spell(pool, cantrip_name, lineage.source_id, true).await
+}
+
+/// Find a lineage spell by name.
+///
+/// Several books can hold a spell with the same name (PHB and XPHB both have
+/// Detect Magic), so the one from the lineage's own source is preferred.
+async fn find_lineage_spell(
+    pool: &PgPool,
+    name: &str,
+    lineage_source_id: i32,
+    cantrip_only: bool,
+) -> Result<Option<i32>> {
     Ok(sqlx::query_scalar!(
-        "SELECT id FROM spells WHERE name ILIKE $1 AND level = 0",
-        cantrip_name
+        r#"
+        SELECT id FROM spells
+        WHERE name ILIKE $1 AND (level = 0 OR NOT $3)
+        ORDER BY (source_id = $2) DESC, id
+        LIMIT 1
+        "#,
+        name,
+        lineage_source_id,
+        cantrip_only
     )
     .fetch_optional(pool)
     .await?)
 }
 
+/// Grants a species (lineage) spell: always prepared, source `species`.
+/// An existing row for the same spell and source is left as it is.
 async fn insert_prepared_spell(pool: &PgPool, character_id: Uuid, spell_id: i32) -> Result<()> {
     sqlx::query!(
         r#"
-        INSERT INTO character_spells (character_id, spell_id, is_prepared)
-        VALUES ($1, $2, true)
-        ON CONFLICT (character_id, spell_id) DO UPDATE SET is_prepared = true
+        INSERT INTO character_spells
+            (character_id, spell_id, is_prepared, source_type, in_spellbook, always_prepared)
+        VALUES ($1, $2, true, 'species', false, true)
+        ON CONFLICT (character_id, spell_id, source_type,
+                     (COALESCE(source_class_id, 0)), (COALESCE(source_feat_id, 0)),
+                     (COALESCE(source_optional_feature_id, 0)))
+        DO NOTHING
         "#,
         character_id,
         spell_id
@@ -242,13 +264,15 @@ pub async fn grant_lineage_spells_for_character(pool: &PgPool, character_id: Uui
         if total_level >= 3
             && let Some(spell_name) = spell_data.get("level_3_spell").and_then(|v| v.as_str())
         {
-            let _ = grant_single_lineage_spell(pool, character_id, spell_name).await;
+            let _ =
+                grant_single_lineage_spell(pool, character_id, spell_name, lineage.source_id).await;
         }
         // Level 5 spell
         if total_level >= 5
             && let Some(spell_name) = spell_data.get("level_5_spell").and_then(|v| v.as_str())
         {
-            let _ = grant_single_lineage_spell(pool, character_id, spell_name).await;
+            let _ =
+                grant_single_lineage_spell(pool, character_id, spell_name, lineage.source_id).await;
         }
     }
 
@@ -259,26 +283,13 @@ async fn grant_single_lineage_spell(
     pool: &PgPool,
     character_id: Uuid,
     spell_name: &str,
+    lineage_source_id: i32,
 ) -> Result<()> {
-    let spell_id = sqlx::query_scalar!(
-        "SELECT id FROM spells WHERE name ILIKE $1 LIMIT 1",
-        spell_name
-    )
-    .fetch_optional(pool)
-    .await?
-    .ok_or_else(|| AppError::Internal(anyhow::anyhow!("Spell '{}' not found", spell_name)))?;
+    let spell_id = find_lineage_spell(pool, spell_name, lineage_source_id, false)
+        .await?
+        .ok_or_else(|| AppError::Internal(anyhow::anyhow!("Spell '{}' not found", spell_name)))?;
 
-    sqlx::query!(
-        r#"
-        INSERT INTO character_spells (character_id, spell_id, is_prepared)
-        VALUES ($1, $2, true)
-        ON CONFLICT (character_id, spell_id) DO UPDATE SET is_prepared = true
-        "#,
-        character_id,
-        spell_id
-    )
-    .execute(pool)
-    .await?;
+    insert_prepared_spell(pool, character_id, spell_id).await?;
 
     Ok(())
 }

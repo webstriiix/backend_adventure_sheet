@@ -180,6 +180,9 @@ struct Fixtures {
     race_option_id: i32,
     race_lineage_id: i32,
     delete_feat_id: i32,
+    /// Spell entries backing the PATCH and DELETE spell-entries success cases.
+    patch_entry_id: i64,
+    delete_entry_id: i64,
 }
 
 async fn setup_fixtures(app: &TestApp, user_id: uuid::Uuid, username: &str) -> Fixtures {
@@ -299,9 +302,40 @@ async fn setup_fixtures(app: &TestApp, user_id: uuid::Uuid, username: &str) -> F
     .await
     .expect("link class");
 
+    let entry_spell_id =
+        common::seed_spell(&app.pool, "ContractEntryBolt", source_id, 0, "evocation").await;
+    let delete_entry_spell_id = common::seed_spell(
+        &app.pool,
+        "ContractDeleteEntryBolt",
+        source_id,
+        0,
+        "evocation",
+    )
+    .await;
+    let patch_entry_id: i64 = sqlx::query_scalar(
+        "INSERT INTO character_spells (character_id, spell_id, source_type) \
+         VALUES ($1, $2, 'manual') RETURNING id",
+    )
+    .bind(cid)
+    .bind(entry_spell_id)
+    .fetch_one(&app.pool)
+    .await
+    .expect("seed patch spell entry");
+    let delete_entry_id: i64 = sqlx::query_scalar(
+        "INSERT INTO character_spells (character_id, spell_id, source_type) \
+         VALUES ($1, $2, 'manual') RETURNING id",
+    )
+    .bind(cid)
+    .bind(delete_entry_spell_id)
+    .fetch_one(&app.pool)
+    .await
+    .expect("seed delete spell entry");
+
     Fixtures {
         user_id,
         cid: cid.to_string(),
+        patch_entry_id,
+        delete_entry_id,
         class_id,
         multiclass_id,
         prereq_fail_class_id,
@@ -567,6 +601,26 @@ async fn build_cases(app: &TestApp, token: &str, fx: &Fixtures) -> Vec<Case> {
     );
 
     push(
+        "get /characters/{id}/optional-features",
+        Method::GET,
+        format!("/characters/{cid}/optional-features"),
+        None,
+        "/characters/00000000-0000-0000-0000-0000000000ff/optional-features".to_string(),
+        None,
+        404,
+    );
+
+    push(
+        "put /characters/{id}/optional-features",
+        Method::PUT,
+        format!("/characters/{cid}/optional-features"),
+        Some(r#"{"features":[]}"#.to_string()),
+        format!("/characters/{cid}/optional-features"),
+        Some("{}".to_string()),
+        422,
+    );
+
+    push(
         "post /characters/{id}/classes",
         Method::POST,
         format!("/characters/{cid}/classes"),
@@ -590,6 +644,13 @@ async fn build_cases(app: &TestApp, token: &str, fx: &Fixtures) -> Vec<Case> {
             Method::PATCH,
             format!("classes/{}", fx.class_id),
             Some(r#"{"level":2}"#.to_string()),
+            404,
+        ),
+        (
+            "post /characters/{id}/classes/{class_id}/level-down",
+            Method::POST,
+            format!("classes/{}/level-down", fx.class_id),
+            Some(r#"{"level":1}"#.to_string()),
             404,
         ),
         (
@@ -627,6 +688,20 @@ async fn build_cases(app: &TestApp, token: &str, fx: &Fixtures) -> Vec<Case> {
             "delete /characters/{id}/spells/{spell_id}",
             Method::DELETE,
             format!("spells/{}", fx.spell_id),
+            None,
+            404,
+        ),
+        (
+            "patch /characters/{id}/spell-entries/{entry_id}",
+            Method::PATCH,
+            format!("spell-entries/{}", fx.patch_entry_id),
+            Some(r#"{"is_prepared":true}"#.to_string()),
+            404,
+        ),
+        (
+            "delete /characters/{id}/spell-entries/{entry_id}",
+            Method::DELETE,
+            format!("spell-entries/{}", fx.delete_entry_id),
             None,
             404,
         ),
@@ -788,6 +863,21 @@ async fn build_cases(app: &TestApp, token: &str, fx: &Fixtures) -> Vec<Case> {
             err_status,
         );
     }
+
+    // Removing a class needs a secondary class: the "post /characters/{id}/classes" case
+    // above has just attached the multiclass, so it can be removed here.
+    push(
+        "delete /characters/{id}/classes/{class_id}",
+        Method::DELETE,
+        format!("/characters/{cid}/classes/{}", fx.multiclass_id),
+        None,
+        format!(
+            "/characters/00000000-0000-0000-0000-0000000000ff/classes/{}",
+            fx.multiclass_id
+        ),
+        None,
+        404,
+    );
 
     // For rolling death saves, the character must be dying (current_hp = 0, not dead).
     let dying_character = common::create_test_character(&app.pool, fx.user_id, "DyingHero").await;

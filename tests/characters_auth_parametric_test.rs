@@ -33,6 +33,10 @@ const PAYLOADS: &[(&str, &str)] = &[
         "patch /characters/{id}/classes/{class_id}",
         r#"{"level":2}"#,
     ),
+    (
+        "post /characters/{id}/classes/{class_id}/level-down",
+        r#"{"level":1}"#,
+    ),
     ("post /characters/{id}/feats", r#"{"feat_id":1}"#),
     (
         "post /characters/{id}/spells",
@@ -40,6 +44,10 @@ const PAYLOADS: &[(&str, &str)] = &[
     ),
     (
         "put /characters/{id}/spells/{spell_id}",
+        r#"{"is_prepared":false}"#,
+    ),
+    (
+        "patch /characters/{id}/spell-entries/{entry_id}",
         r#"{"is_prepared":false}"#,
     ),
     (
@@ -110,6 +118,10 @@ const PAYLOADS: &[(&str, &str)] = &[
         "put /characters/{id}/weapon-masteries",
         r#"{"masteries":[]}"#,
     ),
+    (
+        "put /characters/{id}/optional-features",
+        r#"{"features":[]}"#,
+    ),
 ];
 
 /// Deterministic value for every OpenAPI path parameter used under /characters.
@@ -117,6 +129,7 @@ fn param_value(name: &str) -> &'static str {
     match name {
         "id" => "00000000-0000-0000-0000-000000000001",
         "class_id" | "feat_id" | "spell_id" | "inventory_id" | "prof_id" => "1",
+        "entry_id" => "1",
         "level" => "1",
         "size" => "8",
         "resource_name" => "sorcery_points",
@@ -203,8 +216,8 @@ async fn test_all_character_endpoints_without_token_return_401(pool: PgPool) {
     // `/characters` route that is missing here is immediately visible.
     assert_eq!(
         endpoints.len(),
-        53,
-        "Parametric test must cover exactly all 53 character routes, got {}. Endpoints: {:#?}",
+        59,
+        "Parametric test must cover exactly all 59 character routes, got {}. Endpoints: {:#?}",
         endpoints.len(),
         endpoints
     );
