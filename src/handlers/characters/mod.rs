@@ -1,10 +1,12 @@
 pub mod actions;
 pub mod asi;
+pub mod class_shrink;
 pub mod classes;
 pub mod combat;
 pub mod core;
 pub mod feats;
 pub mod inventory;
+pub mod optional_features;
 pub mod proficiencies;
 pub mod progression;
 pub mod race_lineage;
@@ -13,14 +15,17 @@ pub mod resources;
 pub mod rests;
 pub mod spellcasting;
 pub mod spells;
+pub mod weapon_masteries;
 
 pub use actions::*;
 pub use asi::*;
+pub use class_shrink::*;
 pub use classes::*;
 pub use combat::*;
 pub use core::*;
 pub use feats::*;
 pub use inventory::*;
+pub use optional_features::*;
 pub use proficiencies::*;
 pub use progression::*;
 pub use race_lineage::*;
@@ -29,6 +34,7 @@ pub use resources::*;
 pub use rests::*;
 pub use spellcasting::*;
 pub use spells::*;
+pub use weapon_masteries::*;
 
 use crate::{
     db::AppState,

@@ -656,3 +656,82 @@ async fn test_select_invalid_lineage_returns_error(pool: PgPool) {
 
     assert_eq!(response.status(), StatusCode::BAD_REQUEST);
 }
+
+#[sqlx::test(migrations = "./migrations")]
+async fn test_lineage_spells_come_from_the_lineage_source(pool: PgPool) {
+    let app = TestApp::new(pool);
+
+    // The 2014 versions exist first, so they have the lowest ids.
+    let phb_id = common::seed_source(&app.pool, "PHB", "2014").await;
+    for (name, level) in [
+        ("Prestidigitation", 0),
+        ("Minor Illusion", 0),
+        ("Detect Magic", 1),
+        ("Misty Step", 2),
+    ] {
+        sqlx::query("INSERT INTO spells (name, source_id, level, school) VALUES ($1, $2, $3, 'A')")
+            .bind(name)
+            .bind(phb_id)
+            .bind(level)
+            .execute(&app.pool)
+            .await
+            .unwrap();
+    }
+    let fixture = setup_high_elf_lineage(&app).await;
+    let class_id = common::seed_class(&app.pool, "Wizard", phb_id).await;
+    let (user_id, token) =
+        create_test_user(&app.pool, "lineage_source", common::TEST_JWT_SECRET).await;
+
+    // Once with the lineage's default cantrip, once with a chosen one.
+    for (chosen, cantrip) in [
+        (None, "Prestidigitation"),
+        (Some("Minor Illusion"), "Minor Illusion"),
+    ] {
+        let character_id = common::create_test_character(&app.pool, user_id, "Biru").await;
+        sqlx::query("UPDATE characters SET race_id = $1 WHERE id = $2")
+            .bind(fixture.race_id)
+            .bind(character_id)
+            .execute(&app.pool)
+            .await
+            .unwrap();
+        sqlx::query(
+            "INSERT INTO character_classes (character_id, class_id, level, is_primary) VALUES ($1, $2, 5, true)",
+        )
+        .bind(character_id)
+        .bind(class_id)
+        .execute(&app.pool)
+        .await
+        .unwrap();
+
+        let (status, body) = request_race_lineage(
+            &app,
+            character_id,
+            &token,
+            json!({
+                "race_lineage_id": fixture.lineage_id,
+                "spellcasting_ability": "int",
+                "chosen_cantrip_name": chosen,
+            }),
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK, "{body}");
+
+        let granted: Vec<(String, String)> = sqlx::query_as(
+            r#"
+            SELECT sp.name, s.slug
+            FROM character_spells cs
+            JOIN spells sp ON sp.id = cs.spell_id
+            JOIN sources s ON s.id = sp.source_id
+            WHERE cs.character_id = $1
+            ORDER BY sp.level
+            "#,
+        )
+        .bind(character_id)
+        .fetch_all(&app.pool)
+        .await
+        .unwrap();
+        let expected = [cantrip, "Detect Magic", "Misty Step"]
+            .map(|name| (name.to_string(), "XPHB".to_string()));
+        assert_eq!(granted, expected);
+    }
+}

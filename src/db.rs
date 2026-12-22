@@ -21,6 +21,9 @@ pub async fn run_migrations(pool: &PgPool) {
         .run(pool)
         .await
         .expect("Migrations failed!!!");
+    crate::importers::feature_grants::seed_feature_grants(pool)
+        .await
+        .expect("Failed to seed feature_grants!!!");
 }
 
 /// Add XPHB/2024 columns to the races table.

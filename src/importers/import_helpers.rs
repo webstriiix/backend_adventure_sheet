@@ -136,8 +136,9 @@ fn extract_spell_slots(class_table_groups: &Value) -> Value {
     Value::Null
 }
 
-/// Extract ASI/Feat levels from classFeatures entries like "Ability Score Improvement|Class|Source|4".
-fn extract_asi_levels(class_features: &Value) -> Vec<i32> {
+/// Extract ASI/Feat levels from classFeatures entries like "Ability Score Improvement|Class|Source|4",
+/// filtered to entries matching `class_source` (case-insensitive) when a feature source is present.
+fn extract_asi_levels(class_features: &Value, class_source: &str) -> Vec<i32> {
     let mut levels = Vec::new();
     if let Some(arr) = class_features.as_array() {
         for entry in arr {
@@ -151,6 +152,10 @@ fn extract_asi_levels(class_features: &Value) -> Vec<i32> {
                     // Format: "Ability Score Improvement|Class|Source|Level" or
                     //        "Ability Score Improvement|Class|Source|Level|Source2|Level2"
                     let parts: Vec<&str> = s.split('|').collect();
+                    let ref_source = parts.get(2).copied().unwrap_or("");
+                    if !ref_source.is_empty() && !ref_source.eq_ignore_ascii_case(class_source) {
+                        continue;
+                    }
                     if let Some(level_str) = parts.get(3) {
                         if let Ok(level) = level_str.parse::<i32>() {
                             levels.push(level);
@@ -263,7 +268,8 @@ fn int_array(value: &Value) -> Vec<i32> {
 
 pub async fn upsert_class(pool: &PgPool, cls: &Value, source_id: i32) -> anyhow::Result<i32> {
     let name = cls["name"].as_str().unwrap_or("");
-    let asi_levels = extract_asi_levels(&cls["classFeatures"]);
+    let class_source = cls["source"].as_str().unwrap_or("");
+    let asi_levels = extract_asi_levels(&cls["classFeatures"], class_source);
 
     let hit_die = cls["hd"]["faces"].as_i64().unwrap_or(-1) as i32;
     let spellcasting_ability = cls["spellcastingAbility"].as_str();
@@ -367,4 +373,25 @@ pub async fn upsert_class(pool: &PgPool, cls: &Value, source_id: i32) -> anyhow:
     .fetch_one(pool)
     .await?;
     Ok(row.id)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::extract_asi_levels;
+    use serde_json::json;
+
+    #[test]
+    fn extract_asi_levels_filters_by_class_source() {
+        let features = json!([
+            "Ability Score Improvement|Wizard|XPHB|4",
+            "Ability Score Improvement|Wizard|XPHB|8",
+            "Ability Score Improvement|Wizard|XPHB|12",
+            "Ability Score Improvement|Wizard|XPHB|16",
+            "Ability Score Improvement|Wizard|PHB|19",
+            "Epic Boon|Wizard|XPHB|19"
+        ]);
+
+        assert_eq!(extract_asi_levels(&features, "XPHB"), vec![4, 8, 12, 16]);
+        assert_eq!(extract_asi_levels(&features, "PHB"), vec![19]);
+    }
 }

@@ -14,7 +14,8 @@ use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
 // Valid categories for character proficiencies (supports D&D 2024 tools)
-pub const VALID_PROFICIENCY_CATEGORIES: [&str; 3] = ["saving_throw", "skill", "tool"];
+pub const VALID_PROFICIENCY_CATEGORIES: [&str; 5] =
+    ["saving_throw", "skill", "tool", "armor", "weapon"];
 pub const VALID_PROFICIENCY_SOURCES: [&str; 5] =
     ["class", "background", "species", "feat", "manual"];
 pub const STANDARD_SKILL_NAMES: [&str; 18] = [
@@ -54,11 +55,72 @@ pub struct AddCharacterProficiency {
     pub name: String,
     pub proficiency_type: Option<String>,
     pub source: Option<String>,
+    /// Grant key of the feature choice that produced this proficiency (optional).
+    #[serde(default)]
+    pub grant_key: Option<String>,
 }
 
 #[derive(Debug, Deserialize, utoipa::ToSchema)]
 pub struct UpdateCharacterProficiency {
     pub proficiency_type: String,
+}
+
+fn normalize_grant_key(raw: Option<&str>) -> Option<String> {
+    raw.map(|s| s.trim().to_string()).filter(|s| !s.is_empty())
+}
+
+/// Insert or upsert a proficiency, recording which feature choice granted it.
+///
+/// - `proficiency` rows store the key in `grant_key`.
+/// - `expertise` rows store it in `expertise_grant_key`. An upgrade from proficiency to
+///   expertise keeps the existing `grant_key` (the proficiency slot stays filled).
+/// - Existing non-null keys are never overwritten with NULL.
+async fn upsert_proficiency(
+    pool: &sqlx::PgPool,
+    character_id: Uuid,
+    category: &str,
+    name: &str,
+    prof_type: &str,
+    source: &str,
+    grant_key: Option<&str>,
+) -> Result<CharacterProficiencyRow> {
+    let row = sqlx::query_as!(
+        CharacterProficiencyRow,
+        r#"
+        INSERT INTO character_proficiencies
+            (character_id, category, name, proficiency_type, source, grant_key, expertise_grant_key)
+        VALUES (
+            $1, $2, $3, $4::text, $5,
+            CASE WHEN $4::text = 'proficiency' THEN $6::text ELSE NULL END,
+            CASE WHEN $4::text = 'expertise' THEN $6::text ELSE NULL END
+        )
+        ON CONFLICT (character_id, category, name)
+        DO UPDATE SET
+            proficiency_type = EXCLUDED.proficiency_type,
+            source = EXCLUDED.source,
+            grant_key = CASE
+                WHEN EXCLUDED.proficiency_type = 'proficiency'
+                    THEN COALESCE(EXCLUDED.grant_key, character_proficiencies.grant_key)
+                ELSE character_proficiencies.grant_key
+            END,
+            expertise_grant_key = CASE
+                WHEN EXCLUDED.proficiency_type = 'expertise'
+                    THEN COALESCE(EXCLUDED.expertise_grant_key, character_proficiencies.expertise_grant_key)
+                ELSE character_proficiencies.expertise_grant_key
+            END
+        RETURNING id, character_id, category, name, proficiency_type, source
+        "#,
+        character_id,
+        category,
+        name,
+        prof_type,
+        source,
+        grant_key,
+    )
+    .fetch_one(pool)
+    .await?;
+
+    Ok(row)
 }
 
 // GET /characters/:id/proficiencies
@@ -143,10 +205,11 @@ pub async fn add_character_proficiency(
         .unwrap_or("manual")
         .trim()
         .to_lowercase();
+    let grant_key = normalize_grant_key(payload.grant_key.as_deref());
 
     if !VALID_PROFICIENCY_CATEGORIES.contains(&category.as_str()) {
         return Err(AppError::BadRequest(
-            "category must be 'saving_throw', 'skill', or 'tool'".into(),
+            "category must be 'saving_throw', 'skill', 'tool', 'armor', or 'weapon'".into(),
         ));
     }
 
@@ -201,22 +264,15 @@ pub async fn add_character_proficiency(
         }
     }
 
-    let row = sqlx::query_as!(
-        CharacterProficiencyRow,
-        r#"
-        INSERT INTO character_proficiencies (character_id, category, name, proficiency_type, source)
-        VALUES ($1, $2, $3, $4, $5)
-        ON CONFLICT (character_id, category, name)
-        DO UPDATE SET proficiency_type = EXCLUDED.proficiency_type, source = EXCLUDED.source
-        RETURNING id, character_id, category, name, proficiency_type, source
-        "#,
+    let row = upsert_proficiency(
+        &state.db,
         character_id,
-        category,
-        name,
-        prof_type,
-        source,
+        &category,
+        &name,
+        &prof_type,
+        &source,
+        grant_key.as_deref(),
     )
-    .fetch_one(&state.db)
     .await?;
 
     Ok(Json(row))
@@ -307,6 +363,7 @@ pub async fn add_character_proficiencies_batch(
             .unwrap_or("manual")
             .trim()
             .to_lowercase();
+        let grant_key = normalize_grant_key(payload.grant_key.as_deref());
 
         // Validate input
         // Check category is valid
@@ -350,22 +407,15 @@ pub async fn add_character_proficiencies_batch(
             }
         }
 
-        let row = sqlx::query_as!(
-            CharacterProficiencyRow,
-            r#"
-            INSERT INTO character_proficiencies (character_id, category, name, proficiency_type, source)
-            VALUES ($1, $2, $3, $4, $5)
-            ON CONFLICT (character_id, category, name)
-            DO UPDATE SET proficiency_type = EXCLUDED.proficiency_type, source = EXCLUDED.source
-            RETURNING id, character_id, category, name, proficiency_type, source
-            "#,
+        let row = upsert_proficiency(
+            &state.db,
             character_id,
-            category,
-            name,
-            prof_type,
-            source,
+            &category,
+            &name,
+            &prof_type,
+            &source,
+            grant_key.as_deref(),
         )
-        .fetch_one(&state.db)
         .await?;
 
         results.push(row);

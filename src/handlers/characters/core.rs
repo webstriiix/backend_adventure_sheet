@@ -7,7 +7,7 @@ use crate::{
     models::character::{
         AbilityScoreInfo, ArmorClassSheet, Character, CharacterAbilitiesSheet,
         CharacterSheetResponse, CreateCharacter, HitPointsSheet, SavingThrowSheet, SkillSheet,
-        SpellcastingSheet, UpdateCharacter,
+        SpellcastingSheet, UpdateCharacter, parse_size,
     },
     rules,
 };
@@ -45,7 +45,7 @@ pub async fn list_characters(
                c.str, c.dex, c.con, c.int, c.wis, c.cha,
                c.max_hp, c.current_hp, c.temp_hp, c.inspiration, c.notes,
                c.death_saves_successes, c.death_saves_failures,
-               c.cp, c.sp, c.ep, c.gp, c.pp, c.created_at, c.updated_at, c.languages
+               c.cp, c.sp, c.ep, c.gp, c.pp, c.created_at, c.updated_at, c.languages, c.size
         FROM characters c
         LEFT JOIN character_classes cc ON cc.character_id = c.id AND cc.is_primary = true
         WHERE c.user_id = $1
@@ -91,7 +91,7 @@ pub async fn get_character(
                c.str, c.dex, c.con, c.int, c.wis, c.cha,
                c.max_hp, c.current_hp, c.temp_hp, c.inspiration, c.notes,
                c.death_saves_successes, c.death_saves_failures,
-               c.cp, c.sp, c.ep, c.gp, c.pp, c.created_at, c.updated_at, c.languages
+               c.cp, c.sp, c.ep, c.gp, c.pp, c.created_at, c.updated_at, c.languages, c.size
         FROM characters c
         LEFT JOIN character_classes cc ON cc.character_id = c.id AND cc.is_primary = true
         WHERE c.id = $1 AND c.user_id = $2
@@ -520,50 +520,61 @@ pub async fn create_character(
         }
     }
 
+    let size = match payload.size.as_deref() {
+        None | Some("") => None,
+        Some(size) => Some(parse_size(size).map_err(AppError::BadRequest)?),
+    };
+
     // Validate skills if provided
-    let validated_skills: Option<Vec<(String, String, String)>> =
-        if let Some(ref skills) = payload.skills {
-            let mut list = Vec::with_capacity(skills.len());
-            for s in skills {
-                let skill_norm = s.skill.trim().to_lowercase();
-                if !super::proficiencies::STANDARD_SKILL_NAMES.contains(&skill_norm.as_str()) {
-                    return Err(AppError::BadRequest(format!(
-                        "Invalid skill '{}': must be one of the 18 standard skills",
-                        s.skill
-                    )));
-                }
-                let mut prof_type = s
-                    .level
-                    .as_deref()
-                    .unwrap_or("proficiency")
-                    .trim()
-                    .to_lowercase();
-                if prof_type == "proficient" {
-                    prof_type = "proficiency".to_string();
-                }
-                if prof_type != "proficiency" && prof_type != "expertise" {
-                    return Err(AppError::BadRequest(
-                        "skill level must be 'proficiency' or 'expertise'".into(),
-                    ));
-                }
-                let source = s
-                    .source
-                    .as_deref()
-                    .unwrap_or("manual")
-                    .trim()
-                    .to_lowercase();
-                if !super::proficiencies::VALID_PROFICIENCY_SOURCES.contains(&source.as_str()) {
-                    return Err(AppError::BadRequest(
+    // (skill, proficiency_type, source, grant_key)
+    type ValidatedSkill = (String, String, String, Option<String>);
+    let validated_skills: Option<Vec<ValidatedSkill>> = if let Some(ref skills) = payload.skills {
+        let mut list = Vec::with_capacity(skills.len());
+        for s in skills {
+            let skill_norm = s.skill.trim().to_lowercase();
+            if !super::proficiencies::STANDARD_SKILL_NAMES.contains(&skill_norm.as_str()) {
+                return Err(AppError::BadRequest(format!(
+                    "Invalid skill '{}': must be one of the 18 standard skills",
+                    s.skill
+                )));
+            }
+            let mut prof_type = s
+                .level
+                .as_deref()
+                .unwrap_or("proficiency")
+                .trim()
+                .to_lowercase();
+            if prof_type == "proficient" {
+                prof_type = "proficiency".to_string();
+            }
+            if prof_type != "proficiency" && prof_type != "expertise" {
+                return Err(AppError::BadRequest(
+                    "skill level must be 'proficiency' or 'expertise'".into(),
+                ));
+            }
+            let source = s
+                .source
+                .as_deref()
+                .unwrap_or("manual")
+                .trim()
+                .to_lowercase();
+            if !super::proficiencies::VALID_PROFICIENCY_SOURCES.contains(&source.as_str()) {
+                return Err(AppError::BadRequest(
                     "skill source must be 'class', 'background', 'species', 'feat', or 'manual'"
                         .into(),
                 ));
-                }
-                list.push((skill_norm, prof_type, source));
             }
-            Some(list)
-        } else {
-            None
-        };
+            let grant_key = s
+                .grant_key
+                .as_deref()
+                .map(|g| g.trim().to_string())
+                .filter(|g| !g.is_empty());
+            list.push((skill_norm, prof_type, source, grant_key));
+        }
+        Some(list)
+    } else {
+        None
+    };
 
     let mut tx = state.db.begin().await?;
 
@@ -586,14 +597,14 @@ pub async fn create_character(
             user_id, name, race_id, subrace_id, background_id,
             str, dex, con, int, wis, cha, max_hp, current_hp, temp_hp,
             death_saves_successes, death_saves_failures,
-            cp, sp, ep, gp, pp, languages
+            cp, sp, ep, gp, pp, languages, notes, size
         )
         VALUES (
             $1, $2, $3, $4, $5,
             $6, $7, $8, $9, $10, $11,
             $12, $12, 0,
-            0, 0, 0, 0, 0, 0, 0,
-            $13
+            0, 0, $13, $14, $15, $16, $17,
+            $18, $19, $20
         )
         RETURNING id
         "#,
@@ -609,7 +620,14 @@ pub async fn create_character(
         payload.wis,
         payload.cha,
         calculated_max_hp,
-        payload.languages.as_deref()
+        payload.cp.unwrap_or(0).max(0),
+        payload.sp.unwrap_or(0).max(0),
+        payload.ep.unwrap_or(0).max(0),
+        payload.gp.unwrap_or(0).max(0),
+        payload.pp.unwrap_or(0).max(0),
+        payload.languages.as_deref(),
+        payload.notes.as_deref(),
+        size
     )
     .fetch_one(&mut *tx)
     .await?;
@@ -720,18 +738,39 @@ pub async fn create_character(
     tracing::info!(character_id = %char_id, "Saving Wizard Step: Background & Feats");
 
     if let Some(skills) = validated_skills {
-        for (s_name, s_type, s_source) in skills {
+        for (s_name, s_type, s_source, s_grant_key) in skills {
+            // Same grant-key rules as the add-proficiency handler: proficiency
+            // rows store `grant_key`, expertise rows store `expertise_grant_key`,
+            // and an existing non-null key is never overwritten with NULL.
             sqlx::query!(
                 r#"
-                INSERT INTO character_proficiencies (character_id, category, name, proficiency_type, source)
-                VALUES ($1, 'skill', $2, $3, $4)
+                INSERT INTO character_proficiencies
+                    (character_id, category, name, proficiency_type, source, grant_key, expertise_grant_key)
+                VALUES (
+                    $1, 'skill', $2, $3::text, $4,
+                    CASE WHEN $3::text = 'proficiency' THEN $5::text ELSE NULL END,
+                    CASE WHEN $3::text = 'expertise' THEN $5::text ELSE NULL END
+                )
                 ON CONFLICT (character_id, category, name)
-                DO UPDATE SET proficiency_type = EXCLUDED.proficiency_type, source = EXCLUDED.source
+                DO UPDATE SET
+                    proficiency_type = EXCLUDED.proficiency_type,
+                    source = EXCLUDED.source,
+                    grant_key = CASE
+                        WHEN EXCLUDED.proficiency_type = 'proficiency'
+                            THEN COALESCE(EXCLUDED.grant_key, character_proficiencies.grant_key)
+                        ELSE character_proficiencies.grant_key
+                    END,
+                    expertise_grant_key = CASE
+                        WHEN EXCLUDED.proficiency_type = 'expertise'
+                            THEN COALESCE(EXCLUDED.expertise_grant_key, character_proficiencies.expertise_grant_key)
+                        ELSE character_proficiencies.expertise_grant_key
+                    END
                 "#,
                 char_id,
                 s_name,
                 s_type,
                 s_source,
+                s_grant_key,
             )
             .execute(&mut *tx)
             .await?;
@@ -751,7 +790,7 @@ pub async fn create_character(
                c.str, c.dex, c.con, c.int, c.wis, c.cha,
                c.max_hp, c.current_hp, c.temp_hp, c.inspiration, c.notes,
                c.death_saves_successes, c.death_saves_failures,
-               c.cp, c.sp, c.ep, c.gp, c.pp, c.created_at, c.updated_at, c.languages
+               c.cp, c.sp, c.ep, c.gp, c.pp, c.created_at, c.updated_at, c.languages, c.size
         FROM characters c
         LEFT JOIN character_classes cc ON cc.character_id = c.id AND cc.is_primary = true
         WHERE c.id = $1
@@ -862,6 +901,12 @@ pub async fn update_character(
         }
     }
 
+    let size = match payload.size.as_deref() {
+        None => None,
+        Some("") => Some(""),
+        Some(size) => Some(parse_size(size).map_err(AppError::BadRequest)?),
+    };
+
     let clamped_current_hp = payload.current_hp.clamp(0, payload.max_hp);
 
     let updated = sqlx::query!(
@@ -879,8 +924,9 @@ pub async fn update_character(
             gp = COALESCE($22, gp),
             pp = COALESCE($23, pp),
             languages = COALESCE($24, languages),
+            size = NULLIF(COALESCE($25, size), ''),
             updated_at = now()
-        WHERE id = $25 AND user_id = $26
+        WHERE id = $26 AND user_id = $27
         RETURNING id
         "#,
         payload.name,
@@ -907,6 +953,7 @@ pub async fn update_character(
         payload.gp,
         payload.pp,
         payload.languages.as_deref(),
+        size,
         id,
         user_id
     )
@@ -922,14 +969,16 @@ pub async fn update_character(
     if let Some(class_id) = payload.class_id {
         tracing::info!(character_id = %updated.id, class_id, "Saving Wizard Step: Class Selection");
 
-        // Calculate new level from XP
+        // Only a class the character does not have yet takes its level from XP.
+        // An existing class keeps its level: a multiclass or milestone
+        // character's XP says nothing about it.
         let new_level = xp_to_level(payload.experience_pts);
 
         sqlx::query!(
             r#"
             INSERT INTO character_classes (character_id, class_id, level, is_primary)
             VALUES ($1, $2, $3, true)
-            ON CONFLICT (character_id, class_id) DO UPDATE SET level = EXCLUDED.level
+            ON CONFLICT (character_id, class_id) DO NOTHING
             "#,
             updated.id,
             class_id,
@@ -1005,7 +1054,7 @@ pub async fn update_character(
                c.str, c.dex, c.con, c.int, c.wis, c.cha,
                c.max_hp, c.current_hp, c.temp_hp, c.inspiration, c.notes,
                c.death_saves_successes, c.death_saves_failures,
-               c.cp, c.sp, c.ep, c.gp, c.pp, c.created_at, c.updated_at, c.languages
+               c.cp, c.sp, c.ep, c.gp, c.pp, c.created_at, c.updated_at, c.languages, c.size
         FROM characters c
         LEFT JOIN character_classes cc ON cc.character_id = c.id AND cc.is_primary = true
         WHERE c.id = $1

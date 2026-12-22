@@ -12,6 +12,7 @@ fn test_bump_single_1_ok() {
         feat_id: None,
         source_type: None,
         gained_at_level: None,
+        class_id: None,
     };
     assert!(req.validate().is_ok());
 }
@@ -28,6 +29,7 @@ fn test_bump_single_2_ok() {
         feat_id: None,
         source_type: None,
         gained_at_level: None,
+        class_id: None,
     };
     assert!(req.validate().is_ok());
 }
@@ -44,6 +46,7 @@ fn test_bump_single_3_invalid() {
         feat_id: None,
         source_type: None,
         gained_at_level: None,
+        class_id: None,
     };
     let err = req.validate().unwrap_err();
     assert_eq!(err, "Cannot increase str by more than 2");
@@ -61,6 +64,7 @@ fn test_two_bumps_at_1_ok() {
         feat_id: None,
         source_type: None,
         gained_at_level: None,
+        class_id: None,
     };
     assert!(req.validate().is_ok());
 }
@@ -77,6 +81,7 @@ fn test_two_bumps_total_gt_2_invalid() {
         feat_id: None,
         source_type: None,
         gained_at_level: None,
+        class_id: None,
     };
     let err = req.validate().unwrap_err();
     assert_eq!(
@@ -97,6 +102,7 @@ fn test_feat_selected_with_bump_invalid() {
         feat_id: Some(1),
         source_type: None,
         gained_at_level: None,
+        class_id: None,
     };
     let err = req.validate().unwrap_err();
     assert_eq!(err, "Cannot increase ability scores when selecting a feat");
@@ -114,6 +120,7 @@ fn test_feat_selected_no_bump_ok() {
         feat_id: Some(1),
         source_type: None,
         gained_at_level: None,
+        class_id: None,
     };
     assert!(req.validate().is_ok());
 }
@@ -130,6 +137,7 @@ fn test_nothing_selected_invalid() {
         feat_id: None,
         source_type: None,
         gained_at_level: None,
+        class_id: None,
     };
     let err = req.validate().unwrap_err();
     assert_eq!(
@@ -150,6 +158,7 @@ fn test_negative_bump_invalid() {
         feat_id: None,
         source_type: None,
         gained_at_level: None,
+        class_id: None,
     };
     let err = req.validate().unwrap_err();
     assert_eq!(err, "Cannot decrease str");

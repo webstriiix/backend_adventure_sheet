@@ -751,6 +751,7 @@ Create a new character.
 | `bonus_feat_id` | integer | No | Feat ID to add if race grants one |
 | `background_feat_id` | integer | No | Feat ID to add if background grants one |
 | `languages` | array of strings | No | Array of language names (e.g. `["common", "elvish"]`) |
+| `size` | string | No | `Tiny`, `Small`, `Medium`, `Large`, `Huge` or `Gargantuan`; left out = the size of the species |
 | `skills` | array of objects | No | Optional skill proficiencies and expertise to assign during creation. Each object has `{ "skill": string, "level": "proficiency"|"expertise" (default: "proficiency"), "source": "class"|"background"|"species"|"feat"|"manual" (default: "manual") }`. Skill names must match one of the 18 standard skills (case-insensitive). Inserted in the same database transaction; if any skill name, level, or source is invalid, returns `400 Bad Request` and the character is not created. |
 
 **Response:** `200 OK`
@@ -946,6 +947,7 @@ Update a character.
 | `death_saves_failures` | integer | No | Death save failures (null = keep current) |
 | `cp`-`pp` | integer | No | Currency amounts (null = keep current) |
 | `languages` | array of strings | No | Array of language names (null = keep current) |
+| `size` | string | No | `Tiny` to `Gargantuan` (null = keep current, empty string = use the size of the species) |
 
 **Response:** `200 OK` — Updated character object.
 
@@ -1349,6 +1351,48 @@ Get the history of all ASI/feat choices a character has made, ordered by level.
 - `level` — Character level at which this ASI/feat was taken
 - `bump_*` — The ability score increases applied
 - `feat_id` — If the choice was a feat instead of ASI, this references the feat
+
+---
+
+### `GET /characters/{id}/optional-features`
+
+List the class options picked for a character (Eldritch Invocations, Metamagic).
+
+**Response:** `200 OK`
+```json
+[
+  {
+    "optional_feature_id": 12,
+    "name": "Armor of Shadows",
+    "source_slug": "XPHB",
+    "feature_type": "EI",
+    "entries": ["You can cast Mage Armor on yourself for free."],
+    "class_id": 9,
+    "gained_at_level": 1
+  }
+]
+```
+
+---
+
+### `PUT /characters/{id}/optional-features`
+
+Replace all class options of a character. Lowering or removing the class takes back the options gained above the new level.
+
+**Request Body:**
+```json
+{
+  "features": [
+    { "optional_feature_id": 12, "class_id": 9, "gained_at_level": 1 }
+  ]
+}
+```
+
+**Response:** `200 OK` — The saved list, as in `GET`.
+
+**Errors:**
+- `400` — An option is picked twice, or the character does not have that class level
+- `404` — Character or optional feature not found
 
 ---
 
