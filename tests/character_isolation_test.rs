@@ -26,6 +26,10 @@ const PAYLOADS: &[(&str, &str)] = &[
         "patch /characters/{id}/classes/{class_id}",
         r#"{"level":2}"#,
     ),
+    (
+        "post /characters/{id}/classes/{class_id}/level-down",
+        r#"{"level":1}"#,
+    ),
     ("post /characters/{id}/feats", r#"{"feat_id":1}"#),
     (
         "post /characters/{id}/spells",
@@ -33,6 +37,10 @@ const PAYLOADS: &[(&str, &str)] = &[
     ),
     (
         "put /characters/{id}/spells/{spell_id}",
+        r#"{"is_prepared":false}"#,
+    ),
+    (
+        "patch /characters/{id}/spell-entries/{entry_id}",
         r#"{"is_prepared":false}"#,
     ),
     (
@@ -103,12 +111,18 @@ const PAYLOADS: &[(&str, &str)] = &[
         "put /characters/{id}/weapon-masteries",
         r#"{"masteries":[]}"#,
     ),
+    (
+        "put /characters/{id}/optional-features",
+        r#"{"features":[]}"#,
+    ),
 ];
 
 fn param_value(name: &str, char_id: &str) -> String {
     match name {
         "id" | "character_id" => char_id.to_string(),
-        "class_id" | "feat_id" | "spell_id" | "inventory_id" | "prof_id" => "1".to_string(),
+        "class_id" | "feat_id" | "spell_id" | "inventory_id" | "prof_id" | "entry_id" => {
+            "1".to_string()
+        }
         "level" => "1".to_string(),
         "size" => "8".to_string(),
         "resource_name" => "sorcery_points".to_string(),

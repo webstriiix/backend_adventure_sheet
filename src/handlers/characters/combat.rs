@@ -433,7 +433,7 @@ async fn fetch_character_in_tx(
                c.str, c.dex, c.con, c.int, c.wis, c.cha,
                c.max_hp, c.current_hp, c.temp_hp, c.inspiration, c.notes,
                c.death_saves_successes, c.death_saves_failures,
-               c.cp, c.sp, c.ep, c.gp, c.pp, c.created_at, c.updated_at, c.languages
+               c.cp, c.sp, c.ep, c.gp, c.pp, c.created_at, c.updated_at, c.languages, c.size
         FROM characters c
         LEFT JOIN character_classes cc ON cc.character_id = c.id AND cc.is_primary = true
         WHERE c.id = $1
