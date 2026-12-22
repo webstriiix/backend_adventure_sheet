@@ -72,7 +72,13 @@ async fn update_keeps_existing_class_levels_and_can_still_change_class(pool: PgP
 
     // Saving other values, with and without the current class.
     put(&app, &token, id, json!({ "inspiration": true, "gp": 7 })).await;
-    put(&app, &token, id, json!({ "class_id": wizard, "notes": "x" })).await;
+    put(
+        &app,
+        &token,
+        id,
+        json!({ "class_id": wizard, "notes": "x" }),
+    )
+    .await;
     let mut expected = vec![(wizard, 5, true), (fighter, 3, false)];
     assert_eq!(classes(&app.pool, id).await, expected);
 

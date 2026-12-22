@@ -717,6 +717,7 @@ mod tests {
             created_at: chrono::Utc::now(),
             updated_at: chrono::Utc::now(),
             languages: None,
+            size: None,
         };
         c.clamp_hp();
         assert_eq!(c.current_hp, 14);
@@ -754,6 +755,7 @@ mod tests {
             created_at: chrono::Utc::now(),
             updated_at: chrono::Utc::now(),
             languages: None,
+            size: None,
         };
         c.clamp_hp();
         assert_eq!(c.current_hp, 20);
@@ -791,6 +793,7 @@ mod tests {
             created_at: chrono::Utc::now(),
             updated_at: chrono::Utc::now(),
             languages: None,
+            size: None,
         };
         c.clamp_hp();
         assert_eq!(c.current_hp, 20);
@@ -830,6 +833,7 @@ mod tests {
             created_at: chrono::Utc::now(),
             updated_at: chrono::Utc::now(),
             languages: None,
+            size: None,
         };
         assert!(c.validate_currency().is_ok());
     }
@@ -866,6 +870,7 @@ mod tests {
             created_at: chrono::Utc::now(),
             updated_at: chrono::Utc::now(),
             languages: None,
+            size: None,
         };
         assert!(c.validate_currency().is_ok());
     }
@@ -902,6 +907,7 @@ mod tests {
             created_at: chrono::Utc::now(),
             updated_at: chrono::Utc::now(),
             languages: None,
+            size: None,
         };
         assert!(c.validate_currency().is_err());
     }
@@ -938,6 +944,7 @@ mod tests {
             created_at: chrono::Utc::now(),
             updated_at: chrono::Utc::now(),
             languages: None,
+            size: None,
         };
         assert!(c.validate_currency().is_err());
     }
