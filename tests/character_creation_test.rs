@@ -217,3 +217,49 @@ async fn create_character_persists_optional_notes_and_currency(pool: PgPool) {
     assert_eq!(created.sp, 10);
     assert_eq!(created.cp, 0);
 }
+
+#[sqlx::test(migrations = "./migrations")]
+async fn create_character_persists_skill_grant_keys(pool: PgPool) {
+    let source_id = common::seed_source(&pool, "XPHB", "Player's Handbook (2024)").await;
+    let class_id = common::seed_class(&pool, "Rogue", source_id).await;
+    let (_user_id, token) =
+        common::create_test_user(&pool, "skill_grant_user", common::TEST_JWT_SECRET).await;
+
+    let app = common::TestApp::new(pool.clone());
+    let body = serde_json::json!({
+        "name": "Grant Keeper",
+        "class_id": class_id,
+        "str": 10, "dex": 10, "con": 10, "int": 10, "wis": 10, "cha": 10,
+        "skills": [
+            {"skill": "arcana", "level": "proficiency", "source": "class", "grant_key": "class:x:skill"},
+            {"skill": "history", "level": "expertise", "source": "class", "grant_key": "class:x:expertise"}
+        ]
+    });
+
+    let (status, resp) = post_json(&app, "/characters", &body.to_string(), Some(&token)).await;
+    assert_eq!(status, StatusCode::OK, "Create should succeed: {resp}");
+    let created: Character = serde_json::from_str(&resp).expect("Valid Character JSON");
+
+    let rows: Vec<(String, String, Option<String>, Option<String>)> = sqlx::query_as(
+        r#"
+        SELECT name, proficiency_type, grant_key, expertise_grant_key
+        FROM character_proficiencies
+        WHERE character_id = $1 AND category = 'skill'
+        ORDER BY name
+        "#,
+    )
+    .bind(created.id)
+    .fetch_all(&pool)
+    .await
+    .expect("query proficiencies");
+
+    assert_eq!(rows.len(), 2, "both skills must be stored: {rows:?}");
+    let arcana = rows.iter().find(|r| r.0 == "arcana").expect("arcana row");
+    assert_eq!(arcana.1, "proficiency");
+    assert_eq!(arcana.2.as_deref(), Some("class:x:skill"));
+    assert_eq!(arcana.3, None);
+    let history = rows.iter().find(|r| r.0 == "history").expect("history row");
+    assert_eq!(history.1, "expertise");
+    assert_eq!(history.2, None);
+    assert_eq!(history.3.as_deref(), Some("class:x:expertise"));
+}

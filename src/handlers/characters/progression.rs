@@ -94,7 +94,7 @@ pub async fn get_progression(
         super::feats::CharacterFeatRow,
         r#"
         SELECT id, character_id, feat_id, chosen_ability, uses_remaining, uses_max,
-               recharge_on, source_type, gained_at_level, grant_key
+               recharge_on, source_type, gained_at_level, grant_key, spell_list
         FROM character_feats
         WHERE character_id = $1 AND (source_type = 'asi' OR source_type IS NULL)
         ORDER BY gained_at_level
@@ -119,15 +119,16 @@ pub async fn get_progression(
         std::collections::HashMap::new();
 
     let prof_rows = sqlx::query!(
-        r#"SELECT id, category, name, proficiency_type, grant_key
+        r#"SELECT id, category, name, proficiency_type, grant_key, expertise_grant_key
            FROM character_proficiencies
-           WHERE character_id = $1 AND grant_key IS NOT NULL"#,
+           WHERE character_id = $1 AND (grant_key IS NOT NULL OR expertise_grant_key IS NOT NULL)"#,
         character_id
     )
     .fetch_all(&state.db)
     .await?;
     for pr in prof_rows {
-        if let Some(gk) = pr.grant_key {
+        // A skill can fill a proficiency slot and, after an expertise upgrade, an expertise slot.
+        for gk in [pr.grant_key, pr.expertise_grant_key].into_iter().flatten() {
             filled_by_grant_key
                 .entry(gk)
                 .or_default()
@@ -220,7 +221,12 @@ pub async fn get_progression(
 
             // ── ASI / Feat decision point ──
             if asi_set.contains(&level) {
-                let choices_for_level = asi_by_level.get(&level).into_iter().flatten();
+                // Only choices taken under this class (or legacy rows with no class).
+                let choices_for_level = asi_by_level
+                    .get(&level)
+                    .into_iter()
+                    .flatten()
+                    .filter(|ac| ac.class_id.is_none() || ac.class_id == Some(cls.class_id));
                 let feats_for_level = feats_by_level.get(&level).into_iter().flatten();
 
                 let mut current_choices: Vec<ChoiceDetail> = Vec::new();
