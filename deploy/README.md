@@ -21,11 +21,23 @@ comes along with the copied database.
 
    It only reads the local database. It asks for the Neon address and for the
    email and password of your account on the new server.
-3. **Render**: open
+3. **Render**: choose
+   *New > Web Service > Existing Image* in the
+   [dashboard](https://dashboard.render.com) and fill in:
+
+   | Field | Value |
+   |---|---|
+   | Image URL | `ghcr.io/webstriiix/backend_adventure_sheet:latest` (public, needs no credential) |
+   | Region | the region of the Neon project, such as Singapore. It cannot be changed later, and a server far from its database is slow. |
+   | Plan | Free |
+   | `DATABASE_URL` | the same Neon address |
+   | `JWT_SECRET` | *Generate*, or the output of `openssl rand -base64 48`. Not the local one. |
+   | Health check path (*Advanced*) | `/api/v1/check_health` |
+
+   This way needs no payment card. With a card on file,
    [the deploy link](https://render.com/deploy?repo=https://github.com/webstriiix/backend_adventure_sheet)
-   and paste the same Neon address as `DATABASE_URL`. Everything else comes from
-   [render.yaml](../render.yaml), including a new random `JWT_SECRET`. The image is
-   public and holds no secrets or game data, so Render needs no GitHub token.
+   fills in everything except `DATABASE_URL` from [render.yaml](../render.yaml).
+
    Changing `sslmode=require` to `sslmode=verify-full` in the address also checks
    that the server on the other side really is Neon.
 4. **Automatic updates** (optional): copy the *Deploy Hook* address from the
