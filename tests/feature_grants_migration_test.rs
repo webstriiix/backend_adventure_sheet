@@ -166,3 +166,16 @@ async fn feature_grants_covers_all_xphb_classes_asi_and_epic_boon(pool: PgPool) 
         Some(serde_json::json!(["Arcana", "History", "Investigation"]))
     );
 }
+
+#[sqlx::test(migrations = "./migrations")]
+async fn run_migrations_seeds_feature_grants_automatically(pool: PgPool) {
+    adventure_sheets::db::run_migrations(&pool).await;
+    let total_rows: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM feature_grants")
+        .fetch_one(&pool)
+        .await
+        .expect("count feature_grants");
+    assert!(
+        total_rows >= 86,
+        "expected >= 86 seeded feature_grants, got {total_rows}"
+    );
+}

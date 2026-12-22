@@ -141,3 +141,49 @@ async fn get_progression_includes_multiclass_and_tracks_grant_key_completion(poo
     assert_eq!(polyglot["status"], "pending");
     assert_eq!(polyglot["class_name"], "Tactician");
 }
+
+#[sqlx::test(migrations = "./migrations")]
+async fn multiclass_asi_choice_accepts_secondary_class_asi_level(pool: PgPool) {
+    let xphb_id = common::seed_source(&pool, "XPHB", "Player's Handbook (2024)").await;
+
+    // Primary class has NO level 4 ASI; secondary class HAS level 4 ASI.
+    let primary_id = common::seed_class(&pool, "PrimaryNoAsi", xphb_id).await;
+    sqlx::query("UPDATE classes SET asi_levels = ARRAY[8]::integer[] WHERE id = $1")
+        .bind(primary_id)
+        .execute(&pool)
+        .await
+        .unwrap();
+    let secondary_id = common::seed_class(&pool, "SecondaryWithAsi", xphb_id).await;
+
+    let (user_id, token) = common::create_test_user(&pool, "mc_asi", common::TEST_JWT_SECRET).await;
+    let char_id = common::create_test_character(&pool, user_id, "MC ASI").await;
+    common::assign_class(&pool, char_id, primary_id, 1, true).await;
+    common::assign_class(&pool, char_id, secondary_id, 4, false).await;
+
+    let app = common::TestApp::new(pool);
+    let res = app
+        .router
+        .oneshot(
+            Request::builder()
+                .method("POST")
+                .uri(format!("/characters/{}/asi-choice", char_id))
+                .header("authorization", common::bearer(&token))
+                .header("content-type", "application/json")
+                .body(Body::from(
+                    json!({
+                        "bump_int": 2,
+                        "source_type": "level",
+                        "gained_at_level": 4
+                    })
+                    .to_string(),
+                ))
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+
+    assert_eq!(res.status(), StatusCode::OK);
+    let bytes = res.into_body().collect().await.unwrap().to_bytes();
+    let body: Value = serde_json::from_slice(&bytes).unwrap();
+    assert_eq!(body["int"], 12);
+}
