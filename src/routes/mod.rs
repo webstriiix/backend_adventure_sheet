@@ -18,6 +18,21 @@ use utoipa::OpenApi;
 use utoipa_axum::{router::OpenApiRouter, routes};
 use utoipa_swagger_ui::SwaggerUi;
 
+/// Middleware layer for the compendium: open to everyone unless the server is
+/// configured with `REQUIRE_LOGIN`.
+async fn require_login_if_configured(
+    State(state): State<AppState>,
+    request: Request,
+    next: Next,
+) -> Response {
+    if state.config.require_login
+        && let Err(e) = characters::extract_user_id(request.headers(), &state.config.jwt_secret)
+    {
+        return e.into_response();
+    }
+    next.run(request).await
+}
+
 async fn check_health() -> &'static str {
     "Server Good"
 }
@@ -105,6 +120,14 @@ fn build_openapi_router(state: &AppState) -> OpenApiRouter<AppState> {
         .routes(routes!(compendium::list_backgrounds))
         .routes(routes!(compendium::list_optional_features))
         .routes(routes!(compendium::get_race_lineages));
+
+    let game_data_routes =
+        class_routes
+            .merge(compendium_routes)
+            .route_layer(middleware::from_fn_with_state(
+                state.clone(),
+                require_login_if_configured,
+            ));
 
     let char_routes = OpenApiRouter::new()
         .routes(routes!(
@@ -223,8 +246,7 @@ fn build_openapi_router(state: &AppState) -> OpenApiRouter<AppState> {
 
     OpenApiRouter::with_openapi(ApiDoc::openapi())
         .merge(auth_routes)
-        .merge(class_routes)
-        .merge(compendium_routes)
+        .merge(game_data_routes)
         .merge(char_routes)
         .merge(admin_routes)
 }

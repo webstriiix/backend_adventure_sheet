@@ -51,6 +51,7 @@ All errors return JSON:
 |---|---|
 | `400` | Bad Request |
 | `401` | Unauthorized (missing/invalid token) |
+| `403` | Forbidden (signup is closed on this server) |
 | `404` | Not Found |
 | `409` | Conflict (e.g. duplicate user or skill) |
 | `500` | Internal Server Error |
@@ -110,6 +111,7 @@ Create a new user account.
 
 **Errors:**
 - `400` — Invalid input format (malformed email, short password, empty username)
+- `403` — Signup is closed (`ENABLE_SIGNUP=false`)
 - `409` — User already exists (duplicate username or email)
 
 ---
@@ -151,9 +153,10 @@ Authenticate an existing user.
 
 ---
 
-## Compendium (Public)
+## Compendium
 
-All compendium endpoints are public (no auth required) and read-only.
+All compendium endpoints are read-only. They need no login, unless the server
+runs with `REQUIRE_LOGIN=true`: then they answer `401` without a user token.
 
 ### `GET /classes`
 
