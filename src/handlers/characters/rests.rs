@@ -126,7 +126,7 @@ pub async fn short_rest_with_rng<R: rand::RngCore + Send>(
                     }
                     for _ in 0..hd.count {
                         let roll = crate::rules::roll_die(rng, hd.die_size);
-                        // XPHB Short Rest rules (variantrules.json p. 373): "You regain Hit Points equal to the total (minimum of 1 Hit Point)."
+                        // XPHB Short Rest rules (variantrules.json p. 373): a hit die restores at least 1 HP.
                         let healed_die = (roll + con_modifier).max(1);
                         total_healed += healed_die;
                         dice_healing.push(ShortRestDieHealing {
@@ -155,7 +155,7 @@ pub async fn short_rest_with_rng<R: rand::RngCore + Send>(
                                 roll, hd.die_size
                             )));
                         }
-                        // XPHB Short Rest rules (variantrules.json p. 373): "You regain Hit Points equal to the total (minimum of 1 Hit Point)."
+                        // XPHB Short Rest rules (variantrules.json p. 373): a hit die restores at least 1 HP.
                         let healed_die = (roll + con_modifier).max(1);
                         total_healed += healed_die;
                         dice_healing.push(ShortRestDieHealing {
@@ -211,11 +211,10 @@ pub async fn short_rest_with_rng<R: rand::RngCore + Send>(
 
     // Pact Magic slots recover on a short rest.
     // Source: adventure_sheet_json/data/class/class-warlock.json, XPHB
-    // "Pact Magic > Spell Slots": "You regain all expended Pact Magic spell
-    // slots when you finish a Short Rest or Long Rest."
+    // "Pact Magic > Spell Slots" (a long rest restores them too).
     // Regular spell slots are not restored by a short rest; per
     // adventure_sheet_json/data/book/book-xphb.json Chapter 7 "Spell Slots",
-    // "Finishing a Long Rest restores any expended spell slots."
+    // only a long rest does that.
     sqlx::query!(
         "UPDATE character_pact_slots SET expended = 0 WHERE character_id = $1",
         character_id
@@ -284,7 +283,7 @@ pub async fn long_rest(
 ) -> Result<Json<Character>> {
     verify_character_ownership(&state.db, character_id, user_id).await?;
 
-    // D&D rules (XPHB Long Rest): "To start a Long Rest, you must have at least 1 Hit Point."
+    // D&D rules (XPHB Long Rest): a character at 0 HP cannot start one.
     let current_hp = sqlx::query_scalar!(
         "SELECT current_hp FROM characters WHERE id = $1",
         character_id

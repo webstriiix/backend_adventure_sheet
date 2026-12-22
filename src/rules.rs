@@ -109,10 +109,9 @@ pub fn apply_damage(
         }
     } else {
         // Character was already at 0 HP
-        // XPHB: "If you take any damage while you have 0 Hit Points, you suffer a Death Saving Throw failure.
-        // If the damage is from a Critical Hit, you suffer two failures instead.
-        // If the damage equals or exceeds your Hit Point maximum, you die."
-        // Also: "If the creature takes damage, it stops being Stable and starts making Death Saving Throws again."
+        // XPHB: damage at 0 HP adds one death save failure, or two on a critical
+        // hit. Damage of at least the HP maximum kills. A Stable creature that is
+        // hurt goes back to rolling death saves.
         if safe_amount > 0 {
             if safe_amount >= new_state.max_hp && new_state.max_hp > 0 {
                 instant_death = true;
@@ -323,9 +322,8 @@ pub fn fixed_hp_per_level(die_size: i32) -> i32 {
 }
 
 /// Calculate HP gained when gaining a level per XPHB Chapter 2:
-/// "Roll that die, add your Constitution modifier to the roll, and add the total (minimum of 1)
-/// to your Hit Point maximum. Instead of rolling, you can use the fixed value shown in the
-/// Fixed Hit Points by Class table."
+/// the hit die roll (or the class's fixed value) plus the Constitution modifier,
+/// and never less than 1.
 ///
 /// Returns gained HP (minimum 1).
 #[inline]
@@ -598,8 +596,8 @@ pub fn calculate_armor_class(
 
 /// Minimum ability score required to multiclass into or out of a class per
 /// D&D 2024 / XPHB Chapter 2, "Multiclassing > Prerequisites" (page 44):
-/// "To qualify for a new class, you must have a score of at least 13 in the primary
-/// ability of the new class and your current classes."
+/// it applies to the primary ability of the new class and of every class the
+/// character already has.
 pub const MULTICLASS_MINIMUM_SCORE: i32 = 13;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -784,11 +782,11 @@ pub fn check_multiclass_prerequisite(
 ///
 /// Source: `adventure_sheet_json/data/book/book-xphb.json`, Chapter 2,
 /// *Multiclassing > Class Features > Spellcasting > Spell Slots* (id `116`):
-/// > "You determine your available spell slots by adding together the following:
-/// > All your levels in the Bard, Cleric, Druid, Sorcerer, and Wizard classes
-/// > Half your levels (round up) in the Paladin and Ranger classes
-/// > One third of your Fighter or Rogue levels (round down) if you have the
-/// > Eldritch Knight or Arcane Trickster subclass."
+/// the combined caster level is the sum of
+/// - every Bard, Cleric, Druid, Sorcerer and Wizard level,
+/// - half of the Paladin and Ranger levels, rounded up,
+/// - a third of the Fighter (Eldritch Knight) and Rogue (Arcane Trickster)
+///   levels, rounded down.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum CasterProgression {
     /// Counts every level toward the combined caster level.
@@ -824,8 +822,7 @@ pub fn caster_progression_from_label(label: Option<&str>) -> Option<CasterProgre
 /// The `artificer` label needs the class name to be resolved. It is used by:
 ///
 /// - **Paladin (XPHB) and Ranger (XPHB)**, which the XPHB book calls half
-///   casters for multiclassing: "Half your levels (round up) in the Paladin
-///   and Ranger classes" (book-xphb.json, Chapter 2, Multiclassing > Class
+///   casters for multiclassing, rounded up (book-xphb.json, Chapter 2, Multiclassing > Class
 ///   Features > Spellcasting > Spell Slots, id `116`). Their own slot tables
 ///   start at level 1, unlike the 2014 Paladin and Ranger which start at
 ///   level 2.
@@ -852,12 +849,10 @@ pub fn caster_progression_for_class(
 /// How half caster levels are rounded when computing the combined caster level.
 ///
 /// XPHB 2024 (book-xphb.json, Chapter 2, Multiclassing > Class Features >
-/// Spellcasting > Spell Slots, id `116`):
-/// > "Half your levels (round up) in the Paladin and Ranger classes"
+/// Spellcasting > Spell Slots, id `116`) rounds up.
 ///
 /// PHB 2014 (book-phb.json, Multiclassing > Class Features > Spellcasting >
-/// Spell Slots, id `0ff`):
-/// > "half your levels (rounded down) in the paladin and ranger classes"
+/// Spell Slots, id `0ff`) rounds down.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum HalfCasterRounding {
     /// 2024 rules: round up.
@@ -885,8 +880,7 @@ pub fn half_caster_rounding_from_source(source_slug: Option<&str>) -> HalfCaster
 /// `ceil(level / 2)` under the 2024 rules and `floor(level / 2)` under the
 /// 2014 rules; use [`caster_level_contribution_with_rounding`] when the class
 /// source is known. Third casters contribute `floor(level / 3)` per
-/// `adventure_sheet_json/data/book/book-xphb.json` (Chapter 2, Spell Slots, line 6362:
-/// "One third of your Fighter or Rogue levels (round down) if you have the Eldritch Knight or Arcane Trickster subclass.").
+/// `adventure_sheet_json/data/book/book-xphb.json` (Chapter 2, Spell Slots, line 6362).
 /// Applying `floor(level / 3)` to Scholar (Tactician) is an assumption because Scholar
 /// is not mentioned in XPHB multiclass rules.
 pub fn caster_level_contribution(progression: CasterProgression, class_level: i32) -> i32 {
@@ -944,8 +938,7 @@ pub const MULTICLASS_SPELL_SLOTS: [[i32; 9]; 20] = [
 /// Each row has 4 spell levels: [level 1, level 2, level 3, level 4].
 ///
 /// Subclass third-caster rule citation: `adventure_sheet_json/data/book/book-xphb.json`
-/// (Chapter 2, Spell Slots, line 6362): "One third of your Fighter or Rogue levels (round down)
-/// if you have the Eldritch Knight or Arcane Trickster subclass."
+/// (Chapter 2, Spell Slots, line 6362): a third of the class levels, rounded down.
 ///
 /// NOTE on Scholar (Tactician): Scholar is not explicitly mentioned in the XPHB
 /// multiclassing rules (which only name Fighter/Eldritch Knight and Rogue/Arcane Trickster).
@@ -1803,7 +1796,7 @@ mod tests {
 
     #[test]
     fn test_caster_level_contribution_rounding() {
-        // XPHB: "Half your levels (round up) in the Paladin and Ranger classes"
+        // XPHB: Paladin and Ranger levels count half, rounded up.
         assert_eq!(caster_level_contribution(CasterProgression::Half, 1), 1);
         assert_eq!(caster_level_contribution(CasterProgression::Half, 2), 1);
         assert_eq!(caster_level_contribution(CasterProgression::Half, 3), 2);
@@ -1813,7 +1806,7 @@ mod tests {
         // Full casters count every level
         assert_eq!(caster_level_contribution(CasterProgression::Full, 5), 5);
 
-        // Third casters: "One third of your Fighter or Rogue levels (round down)"
+        // Third casters count a third of their levels, rounded down.
         assert_eq!(caster_level_contribution(CasterProgression::Third, 1), 0);
         assert_eq!(caster_level_contribution(CasterProgression::Third, 2), 0);
         assert_eq!(caster_level_contribution(CasterProgression::Third, 3), 1);
@@ -1849,7 +1842,7 @@ mod tests {
     fn test_caster_progression_for_class_resolves_artificer_label() {
         // The XPHB Paladin and Ranger are half casters: book-xphb.json
         // Chapter 2, Multiclassing > Class Features > Spellcasting > Spell Slots
-        // (id 116): "Half your levels (round up) in the Paladin and Ranger classes".
+        // (id 116).
         assert_eq!(
             caster_progression_for_class(Some("artificer"), "Paladin"),
             Some(CasterProgression::Half)
@@ -1885,12 +1878,12 @@ mod tests {
     #[test]
     fn test_half_caster_rounding_by_source() {
         // PHB 2014, Multiclassing > Class Features > Spellcasting > Spell Slots
-        // (id 0ff): "half your levels (rounded down) in the paladin and ranger classes"
+        // (id 0ff): rounded down.
         assert_eq!(
             half_caster_rounding_from_source(Some("PHB")),
             HalfCasterRounding::RoundDown
         );
-        // XPHB 2024, same section (id 116): "Half your levels (round up) ..."
+        // XPHB 2024, same section (id 116): rounded up.
         assert_eq!(
             half_caster_rounding_from_source(Some("XPHB")),
             HalfCasterRounding::RoundUp
