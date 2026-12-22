@@ -6,9 +6,9 @@ name: Image
 on:
   push:
     branches: [main]
-    paths-ignore: ["**.md", "deploy/**"]
+    paths-ignore: ["**.md", "deploy/**", "render.yaml"]
   pull_request:
-    paths-ignore: ["**.md", "deploy/**"]
+    paths-ignore: ["**.md", "deploy/**", "render.yaml"]
   workflow_dispatch:
 
 permissions:
