@@ -1,6 +1,6 @@
 # Adventure Sheets
 
-A **Rust** backend API for managing D&D 5e character sheets. Built with [Axum](https://github.com/tokio-rs/axum) and [SQLx](https://github.com/launchbait/sqlx) on top of PostgreSQL, it provides a RESTful API for character creation, advancement, inventory, spells, actions, and more.
+A **Rust** backend API for managing D&D 5e character sheets. Built with [Axum](https://github.com/tokio-rs/axum) and [SQLx](https://github.com/launchbadge/sqlx) on top of PostgreSQL, it provides a RESTful API for character creation, advancement, inventory, spells, actions, and more.
 
 ## Features
 
@@ -35,8 +35,8 @@ A **Rust** backend API for managing D&D 5e character sheets. Built with [Axum](h
 ### 1. Clone the repository
 
 ```bash
-git clone https://github.com/yourname/adventure_sheets.git
-cd adventure_sheets
+git clone https://github.com/webstriiix/backend_adventure_sheet.git
+cd backend_adventure_sheet
 ```
 
 ### 2. Configure environment variables
@@ -52,6 +52,7 @@ cp .env.example .env
 | `DATABASE_URL` | PostgreSQL connection string e.g. `postgres://user:password@localhost/adventure_sheet_DB` |
 | `JWT_SECRET` | Secret key used to sign JWT tokens |
 | `PORT` | Port the server listens on (defaults to `8080`) |
+| `ADMIN_TOKEN` | Secret needed to import game data. Without it, imports are refused |
 | `ENABLE_SIGNUP` | `false` closes signup and refuses the public test account (defaults to `true`; `false` in the Docker image) |
 | `REQUIRE_LOGIN` | `true` serves the compendium only to logged-in users (defaults to `false`; `true` in the Docker image) |
 
@@ -133,13 +134,19 @@ An annotated example of the expected JSON structure is provided in [`import_exam
 }
 ```
 
-To import a file, POST it directly to the endpoint:
+Set `ADMIN_TOKEN` in `.env`, restart the server, and send the same value in the
+`X-Admin-Token` header:
 
 ```bash
 curl -X POST http://localhost:8080/api/v1/import \
   -H "Content-Type: application/json" \
-  -d @your_data_file.json
+  -H "X-Admin-Token: your-admin-token" \
+  --data-binary @your_data_file.json
 ```
+
+The import order for several files, and the separate import that links spells to
+classes, are described under `POST /import` in
+[API_DOCUMENTATION.md](./API_DOCUMENTATION.md).
 
 > **Important:** No game data is bundled with this repository. You must supply your own JSON files. See the [Disclaimer](#disclaimer) below.
 
