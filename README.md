@@ -152,7 +152,13 @@ classes, are described under `POST /import` in
 
 ## License
 
-See [LICENSE](./LICENSE).
+Copyright (C) 2026 Surya Wiguna (WebStriix)
+
+This server is free software under the
+[GNU Affero General Public License, version 3](./LICENSE) (`AGPL-3.0-only`), without
+any warranty. You may use, change, share and sell it. If you share a changed
+version, or let people use one over a network, you must give those people its
+source code under the same license.
 
 ---
 
