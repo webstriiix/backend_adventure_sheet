@@ -152,13 +152,25 @@ classes, are described under `POST /import` in
 
 ## License
 
-Copyright (C) 2026 Surya Wiguna (WebStriix)
+Copyright (c) 2026 Surya Wiguna (WebStriix)
 
-This server is free software under the
-[GNU Affero General Public License, version 3](./LICENSE) (`AGPL-3.0-only`), without
-any warranty. You may use, change, share and sell it. If you share a changed
-version, or let people use one over a network, you must give those people its
-source code under the same license.
+This server is licensed under either of
+
+- [Apache License, Version 2.0](./LICENSE-APACHE)
+- [MIT license](./LICENSE-MIT)
+
+at your option (`MIT OR Apache-2.0`). The license covers the code only. No game
+data comes with it, see the [Disclaimer](#disclaimer).
+
+The tags up to `v0.2.1` were released under the Business Source License 1.1, and
+later code before this change under the GNU Affero General Public License,
+version 3. Each keeps the terms in its own `LICENSE` file.
+
+### Contribution
+
+Unless you explicitly state otherwise, any contribution intentionally submitted
+for inclusion in the work by you, as defined in the Apache-2.0 license, shall be
+dual licensed as above, without any additional terms or conditions.
 
 ---
 
