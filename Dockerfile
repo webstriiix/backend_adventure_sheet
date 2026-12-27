@@ -6,7 +6,7 @@
 # Holds only the binary: no secrets and no game data.
 FROM gcr.io/distroless/cc-debian13:nonroot
 LABEL org.opencontainers.image.source="https://github.com/webstriiix/backend_adventure_sheet" \
-      org.opencontainers.image.licenses="AGPL-3.0-only"
+      org.opencontainers.image.licenses="MIT OR Apache-2.0"
 COPY target/release/adventure_sheets /adventure_sheets
 # A server on the internet is closed unless its owner opens it.
 ENV ENABLE_SIGNUP=false REQUIRE_LOGIN=true
