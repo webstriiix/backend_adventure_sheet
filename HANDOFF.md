@@ -15,6 +15,8 @@ Keadaan per 30 Des 2026. Aturan yang tetap ada di [AGENTS.md](AGENTS.md).
 - Server menyimpan condition (`GET/PUT /characters/{id}/conditions`) dan concentration
   (`GET/PUT /characters/{id}/concentration`) karakter; CLI memakainya mulai 0.15.0, dan CLI
   lebih lama tetap jalan.
+- Level `exhaustion` (0..=6) di `conditions` dan penurunannya saat `long-rest` sudah masuk kode,
+  belum di-deploy.
 
 ## Pekerjaan berikutnya
 

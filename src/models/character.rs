@@ -168,6 +168,13 @@ pub fn parse_condition(condition: &str) -> std::result::Result<&'static str, Str
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, utoipa::ToSchema)]
 pub struct CharacterConditions {
     pub conditions: Vec<String>,
+    pub exhaustion: i32,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, utoipa::ToSchema)]
+pub struct UpdateCharacterConditions {
+    pub conditions: Vec<String>,
+    pub exhaustion: Option<i32>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, utoipa::ToSchema)]
