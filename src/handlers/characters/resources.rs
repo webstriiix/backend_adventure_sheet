@@ -6,8 +6,8 @@ use crate::{
     error::{AppError, ErrorResponse, Result},
     models::character::{
         Character, CharacterConcentration, CharacterConditions, CharacterHitDice,
-        CharacterHitDiceResponse, CharacterSpellSlot, UpdateHitDice, UpdateSpellSlot,
-        parse_condition,
+        CharacterHitDiceResponse, CharacterSpellSlot, UpdateCharacterConditions, UpdateHitDice,
+        UpdateSpellSlot, parse_condition,
     },
 };
 use axum::{
@@ -129,8 +129,8 @@ pub async fn get_conditions(
     AuthUser(user_id): AuthUser,
     WithJsonRejection(Path(id)): WithJsonRejection<Path<Uuid>>,
 ) -> Result<Json<CharacterConditions>> {
-    let conditions = sqlx::query_scalar!(
-        "SELECT conditions FROM characters WHERE id = $1 AND user_id = $2",
+    let row = sqlx::query!(
+        "SELECT conditions, exhaustion FROM characters WHERE id = $1 AND user_id = $2",
         id,
         user_id
     )
@@ -138,7 +138,10 @@ pub async fn get_conditions(
     .await?
     .ok_or(AppError::NotFound("Character not found".into()))?;
 
-    Ok(Json(CharacterConditions { conditions }))
+    Ok(Json(CharacterConditions {
+        conditions: row.conditions,
+        exhaustion: row.exhaustion,
+    }))
 }
 
 // PUT /characters/:id/conditions
@@ -151,10 +154,10 @@ pub async fn get_conditions(
     params(
         ("id" = Uuid, Path, description = "Character UUID")
     ),
-    request_body = CharacterConditions,
+    request_body = UpdateCharacterConditions,
     responses(
         (status = 200, description = "Active conditions updated", body = CharacterConditions),
-        (status = 400, description = "Bad request: unknown condition", body = ErrorResponse),
+        (status = 400, description = "Bad request: unknown condition or invalid exhaustion", body = ErrorResponse),
         (status = 401, description = "Unauthorized", body = ErrorResponse),
         (status = 404, description = "Character not found, or it belongs to another user", body = ErrorResponse),
         (status = 422, description = "Unprocessable: JSON deserialization failed"),
@@ -165,8 +168,16 @@ pub async fn update_conditions(
     State(state): State<AppState>,
     AuthUser(user_id): AuthUser,
     WithJsonRejection(Path(id)): WithJsonRejection<Path<Uuid>>,
-    ValidatedJson(payload): ValidatedJson<CharacterConditions>,
+    ValidatedJson(payload): ValidatedJson<UpdateCharacterConditions>,
 ) -> Result<Json<CharacterConditions>> {
+    if let Some(ex) = payload.exhaustion
+        && !(0..=6).contains(&ex)
+    {
+        return Err(AppError::BadRequest(
+            "exhaustion must be between 0 and 6".into(),
+        ));
+    }
+
     let mut normalized = Vec::new();
     for raw in &payload.conditions {
         let canonical = parse_condition(raw).map_err(AppError::BadRequest)?;
@@ -175,23 +186,62 @@ pub async fn update_conditions(
         }
     }
 
-    let conditions = sqlx::query_scalar!(
-        r#"
-        UPDATE characters SET
-            conditions = $1,
-            updated_at = now()
-        WHERE id = $2 AND user_id = $3
-        RETURNING conditions
-        "#,
-        &normalized,
+    let mut tx = state.db.begin().await?;
+    let current_exhaustion = sqlx::query_scalar!(
+        "SELECT exhaustion FROM characters WHERE id = $1 AND user_id = $2 FOR UPDATE",
         id,
         user_id
     )
-    .fetch_optional(&state.db)
+    .fetch_optional(&mut *tx)
     .await?
     .ok_or(AppError::NotFound("Character not found".into()))?;
 
-    Ok(Json(CharacterConditions { conditions }))
+    let final_exhaustion = match payload.exhaustion {
+        Some(ex) => {
+            if ex > 0 {
+                if !normalized.iter().any(|c| c == "Exhaustion") {
+                    normalized.push("Exhaustion".to_string());
+                }
+            } else {
+                normalized.retain(|c| c != "Exhaustion");
+            }
+            ex
+        }
+        None => {
+            if normalized.iter().any(|c| c == "Exhaustion") {
+                if current_exhaustion > 0 {
+                    current_exhaustion
+                } else {
+                    1
+                }
+            } else {
+                0
+            }
+        }
+    };
+
+    sqlx::query!(
+        r#"
+        UPDATE characters SET
+            conditions = $1,
+            exhaustion = $2,
+            updated_at = now()
+        WHERE id = $3 AND user_id = $4
+        "#,
+        &normalized,
+        final_exhaustion,
+        id,
+        user_id
+    )
+    .execute(&mut *tx)
+    .await?;
+
+    tx.commit().await?;
+
+    Ok(Json(CharacterConditions {
+        conditions: normalized,
+        exhaustion: final_exhaustion,
+    }))
 }
 
 // GET /characters/:id/concentration

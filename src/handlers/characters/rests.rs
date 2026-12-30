@@ -310,7 +310,15 @@ pub async fn long_rest(
     sqlx::query!(
         r#"
         UPDATE characters 
-        SET current_hp = max_hp, temp_hp = 0, death_saves_successes = 0, death_saves_failures = 0
+        SET current_hp = max_hp,
+            temp_hp = 0,
+            death_saves_successes = 0,
+            death_saves_failures = 0,
+            exhaustion = GREATEST(0, exhaustion - 1),
+            conditions = CASE
+                WHEN exhaustion <= 1 THEN array_remove(conditions, 'Exhaustion')
+                ELSE conditions
+            END
         WHERE id = $1
         "#,
         character_id

@@ -1775,7 +1775,8 @@ Get the active conditions for a character.
 **Response:** `200 OK`
 ```json
 {
-  "conditions": ["Poisoned", "Prone"]
+  "conditions": ["Poisoned", "Prone"],
+  "exhaustion": 0
 }
 ```
 
@@ -1790,6 +1791,10 @@ Get the active conditions for a character.
 
 Replace the active conditions for a character. Names are matched case-insensitively with surrounding whitespace trimmed, deduplicated in first-seen order, and stored with canonical spelling (`Blinded`, `Charmed`, `Deafened`, `Exhaustion`, `Frightened`, `Grappled`, `Incapacitated`, `Invisible`, `Paralyzed`, `Petrified`, `Poisoned`, `Prone`, `Restrained`, `Stunned`, `Unconscious`).
 
+`exhaustion` (`0..=6`) is optional in the request body:
+- When provided, `exhaustion > 0` ensures `"Exhaustion"` is in `conditions` (appended if absent), while `0` removes it.
+- When omitted, `"Exhaustion"` in `conditions` keeps the stored level (or sets it to `1` if it was `0`), and omitting `"Exhaustion"` sets `exhaustion` to `0`.
+
 **Path Parameters:**
 
 | Param | Type | Description |
@@ -1799,19 +1804,21 @@ Replace the active conditions for a character. Names are matched case-insensitiv
 **Request Body:**
 ```json
 {
-  "conditions": ["Poisoned"]
+  "conditions": ["Poisoned"],
+  "exhaustion": 0
 }
 ```
 
 **Response:** `200 OK`
 ```json
 {
-  "conditions": ["Poisoned"]
+  "conditions": ["Poisoned"],
+  "exhaustion": 0
 }
 ```
 
 **Errors:**
-- `400 Bad Request` — Unknown condition name (`unknown condition: <name>`).
+- `400 Bad Request` — Unknown condition name (`unknown condition: <name>`) or invalid exhaustion (`exhaustion must be between 0 and 6`).
 - `401 Unauthorized` — Missing or invalid token.
 - `404 Not Found` — Character not found or belongs to another user.
 - `422 Unprocessable Entity` — Invalid JSON body.
@@ -2233,7 +2240,7 @@ On any `400` the request is rejected before the transaction commits, so hit dice
 
 ### `POST /characters/{id}/long-rest`
 
-Perform a long rest. Fully heals the character, resets all spell slots (including Pact Magic slots), resets features that recharge on a short/long rest, resets hit dice to 0 expended, and clears all dynamic resource pools.
+Perform a long rest. Fully heals the character, resets all spell slots (including Pact Magic slots), resets features that recharge on a short/long rest, resets hit dice to 0 expended, clears all dynamic resource pools, and reduces `exhaustion` by 1 (removing `"Exhaustion"` from `conditions` when it reaches `0`).
 
 Note: Under D&D rules (XPHB Long Rest), a character must have at least 1 Hit Point to start a Long Rest. If `current_hp < 1`, returns `400 Bad Request`.
 
