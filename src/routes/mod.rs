@@ -192,6 +192,7 @@ fn build_openapi_router(state: &AppState) -> OpenApiRouter<AppState> {
         ))
         .routes(routes!(characters::update_feature_uses))
         // Generic dynamically-named resources
+        .routes(routes!(characters::get_resource_uses))
         .routes(routes!(characters::update_resource_uses))
         // Rests
         .routes(routes!(characters::short_rest))

@@ -222,6 +222,14 @@ pub async fn short_rest_with_rng<R: rand::RngCore + Send>(
     .execute(&mut *tx)
     .await?;
 
+    // Reset short-rest dynamic resource pools by removing their rows.
+    sqlx::query!(
+        "DELETE FROM character_resource_pools WHERE character_id = $1 AND reset_on = 'short_rest'",
+        character_id
+    )
+    .execute(&mut *tx)
+    .await?;
+
     tx.commit().await?;
 
     let character = sqlx::query_as!(
@@ -338,6 +346,14 @@ pub async fn long_rest(
 
     sqlx::query!(
         "UPDATE character_hit_dice SET expended = 0 WHERE character_id = $1",
+        character_id
+    )
+    .execute(&mut *tx)
+    .await?;
+
+    // Reset all dynamic resource pools by removing their rows.
+    sqlx::query!(
+        "DELETE FROM character_resource_pools WHERE character_id = $1",
         character_id
     )
     .execute(&mut *tx)
