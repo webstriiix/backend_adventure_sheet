@@ -155,12 +155,51 @@ pub async fn shrink_class(
             None => None,
         };
 
+    // ── ASIs taken under this class above the new level
+    let asi_rows = sqlx::query!(
+        r#"
+        SELECT ac.id, ac.level, ac.bump_str, ac.bump_dex, ac.bump_con,
+               ac.bump_int, ac.bump_wis, ac.bump_cha, ac.feat_id,
+               ac.max_hp_gain, f.name AS "feat_name?"
+        FROM character_asi_choices ac
+        LEFT JOIN feats f ON f.id = ac.feat_id
+        WHERE ac.character_id = $1 AND ac.class_id = $2 AND ac.level > $3
+        ORDER BY ac.level, ac.id
+        "#,
+        character_id,
+        class_id,
+        new_level
+    )
+    .fetch_all(&mut **tx)
+    .await?;
+
     let char_row = sqlx::query!(
         "SELECT con, max_hp, current_hp FROM characters WHERE id = $1",
         character_id
     )
     .fetch_one(&mut **tx)
     .await?;
+
+    let total_levels: i64 = sqlx::query_scalar!(
+        "SELECT COALESCE(SUM(level), 0) FROM character_classes WHERE character_id = $1",
+        character_id
+    )
+    .fetch_one(&mut **tx)
+    .await?
+    .unwrap_or(0);
+    let remaining_levels = (total_levels as i32) - (level_before - new_level);
+
+    let mut con = char_row.con;
+    let mut con_hp_lost = 0;
+    for asi in asi_rows.iter().rev() {
+        let lower = con - asi.bump_con;
+        // Skip legacy choices (NULL max_hp_gain) that never increased max HP.
+        if asi.max_hp_gain.is_some() {
+            con_hp_lost +=
+                (rules::ability_modifier(con) - rules::ability_modifier(lower)) * remaining_levels;
+        }
+        con = lower;
+    }
 
     let con_mod = rules::ability_modifier(char_row.con);
     let per_level =
@@ -171,7 +210,7 @@ pub async fn shrink_class(
     } else {
         0
     };
-    let new_max_hp = (char_row.max_hp - lost_levels * per_level).max(1);
+    let new_max_hp = (char_row.max_hp - lost_levels * per_level - con_hp_lost).max(1);
     let hp_lost = char_row.max_hp - new_max_hp;
     let new_current_hp = char_row.current_hp.min(new_max_hp);
 
@@ -186,24 +225,6 @@ pub async fn shrink_class(
     if hp_lost > 0 {
         removed.push(format!("{} HP of max HP", hp_lost));
     }
-
-    // ── ASIs taken under this class above the new level
-    let asi_rows = sqlx::query!(
-        r#"
-        SELECT ac.id, ac.level, ac.bump_str, ac.bump_dex, ac.bump_con,
-               ac.bump_int, ac.bump_wis, ac.bump_cha, ac.feat_id,
-               f.name AS "feat_name?"
-        FROM character_asi_choices ac
-        LEFT JOIN feats f ON f.id = ac.feat_id
-        WHERE ac.character_id = $1 AND ac.class_id = $2 AND ac.level > $3
-        ORDER BY ac.level, ac.id
-        "#,
-        character_id,
-        class_id,
-        new_level
-    )
-    .fetch_all(&mut **tx)
-    .await?;
 
     for asi in &asi_rows {
         let stat_bumps = [
