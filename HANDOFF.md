@@ -7,7 +7,7 @@ Keadaan per 30 Des 2026. Aturan yang tetap ada di [AGENTS.md](AGENTS.md).
 - `main` terakhir yang mengubah kode: `c342055` (27 Des 2026). Server online sudah menjalankan
   versi itu sejak 30 Des. Tidak ada PR yang terbuka.
 - 246 tes lolos. Lima gagal di checkout bersih karena butuh data yang tidak ada di git; lihat
-  AGENTS.md.
+  AGENTS.md. Job `test` di CI wajib lolos sebelum merge ke `main`.
 - Sudah ada: akun, karakter, level up dan down, multiclass, spell, inventory, rest, feat,
   weapon mastery, pilihan class (`optional-features`), impor compendium, mode server privat.
 
@@ -18,12 +18,12 @@ Kekurangan yang diketahui:
 
 - AC di `/characters/{id}/sheet` masih rumus dasar tanpa fitur class. CLI menghitung AC
   sendiri dan tidak memakai angka ini.
-- Server hanya mengirim hitungan pemakaian Lay on Hands dan Channel Divinity. Limited use
-  lain disimpan CLI di komputer, jadi tidak ikut pindah perangkat.
+- Sisa pemakaian fitur apa pun bisa dibaca lewat `GET /characters/{id}/resources`, dan rest
+  mengisinya ulang. CLI 0.12.0 ke bawah belum memakainya. Server tidak mengenal fitur yang
+  hanya kembali satu pemakaian saat short rest; klien harus mengirim angkanya sendiri.
 - Fighting style, invocation, dan metamagic tidak ada di manifest progression; CLI menghitung
   slotnya sendiri.
 - HP tambahan dari Tough dan Draconic Resilience belum dihitung.
-- CI sudah menjalankan `cargo test`, tetapi job `test` belum wajib lolos di ruleset `main`.
 - `RENDER_DEPLOY_HOOK` belum dipasang (dicek di log 27 Des), jadi deploy masih manual.
 
 ## Keputusan pemilik

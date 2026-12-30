@@ -1922,6 +1922,36 @@ Update the remaining uses for a specific feature.
 
 ---
 
+### `GET /characters/{id}/resources`
+
+List all dynamic resource pools currently tracked for a character, ordered by `resource_name`. Returns `[]` when no pools have been modified (a pool without a row is considered full).
+
+**Path Parameters:**
+
+| Param | Type | Description |
+|---|---|---|
+| `id` | UUID | Character ID |
+
+**Response:** `200 OK`
+```json
+[
+  {
+    "character_id": "550e8400-e29b-41d4-a716-446655440000",
+    "resource_name": "Rage",
+    "uses_remaining": 1,
+    "reset_on": "long_rest"
+  }
+]
+```
+
+| Status | Description |
+|---|---|
+| `200 OK` | List of resource pools |
+| `401 Unauthorized` | Missing or invalid bearer token |
+| `404 Not Found` | Character not found, or it belongs to another user |
+
+---
+
 ### `PATCH /characters/{id}/resources/{resource_name}`
 
 Update the remaining uses for a generic dynamic resource pool (e.g., class features or custom pools).
@@ -1936,11 +1966,13 @@ Update the remaining uses for a generic dynamic resource pool (e.g., class featu
 **Request Body:**
 ```json
 {
-  "uses_remaining": 2
+  "uses_remaining": 2,
+  "reset_on": "short_rest"
 }
 ```
+`reset_on` is optional (`"short_rest"` or `"long_rest"`). If omitted or `null`, any existing `reset_on` value for that pool is preserved.
 
-**Response:** `200 OK` — Updated resource pool object.
+**Response:** `200 OK` — Updated resource pool object (`character_id`, `resource_name`, `uses_remaining`, `reset_on`).
 
 ---
 
@@ -1948,7 +1980,7 @@ Update the remaining uses for a generic dynamic resource pool (e.g., class featu
 
 ### `POST /characters/{id}/short-rest`
 
-Perform a short rest: optionally spend hit dice, optionally heal, and refresh features that recharge on a short rest. Hit dice spent are recorded in `character_hit_dice`; healing is clamped to `max_hp`. Pact Magic slots are restored by a short rest; regular spell slots are not.
+Perform a short rest: optionally spend hit dice, optionally heal, and refresh features that recharge on a short rest. Hit dice spent are recorded in `character_hit_dice`; healing is clamped to `max_hp`. Pact Magic slots are restored by a short rest; regular spell slots are not. Dynamic resource pools with `reset_on = "short_rest"` are also cleared.
 
 **Path Parameters:**
 
@@ -2009,7 +2041,7 @@ On any `400` the request is rejected before the transaction commits, so hit dice
 
 ### `POST /characters/{id}/long-rest`
 
-Perform a long rest. Fully heals the character, resets all spell slots (including Pact Magic slots), resets features that recharge on a short/long rest, and resets hit dice to 0 expended.
+Perform a long rest. Fully heals the character, resets all spell slots (including Pact Magic slots), resets features that recharge on a short/long rest, resets hit dice to 0 expended, and clears all dynamic resource pools.
 
 Note: Under D&D rules (XPHB Long Rest), a character must have at least 1 Hit Point to start a Long Rest. If `current_hp < 1`, returns `400 Bad Request`.
 
@@ -2379,6 +2411,7 @@ X-Admin-Token: <admin token>
 | `PATCH` | `/characters/{id}/spellcasting/pact-slots` | Yes | Update expended Pact Magic slots |
 | `PATCH` | `/characters/{id}/hit-dice/{size}` | Yes | Update expended hit dice |
 | `PATCH` | `/characters/{id}/features/{feat_id}` | Yes | Update feature uses |
+| `GET` | `/characters/{id}/resources` | Yes | List generic resource pools |
 | `PATCH` | `/characters/{id}/resources/{resource_name}` | Yes | Update generic resource pool uses |
 | `POST` | `/characters/{id}/short-rest` | Yes | Perform short rest |
 | `POST` | `/characters/{id}/long-rest` | Yes | Perform long rest |

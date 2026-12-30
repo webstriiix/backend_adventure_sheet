@@ -125,6 +125,7 @@ use utoipa::OpenApi;
             crate::rules::LifeStatus,
             crate::rules::DeathSaveOutcome,
             UpdateHitDice,
+            resources::ResourceReset,
             resources::UpdateResourceUses,
             resources::CharacterResourcePoolRow,
             ShortRestRequest,

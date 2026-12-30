@@ -374,9 +374,26 @@ pub async fn update_hit_dice(
 
 // ── Generic Dynamic Resources ─────────────────────────────────────────
 
+#[derive(Debug, Clone, Copy, Deserialize, Serialize, utoipa::ToSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum ResourceReset {
+    ShortRest,
+    LongRest,
+}
+
+impl ResourceReset {
+    fn as_str(self) -> &'static str {
+        match self {
+            Self::ShortRest => "short_rest",
+            Self::LongRest => "long_rest",
+        }
+    }
+}
+
 #[derive(Debug, Deserialize, utoipa::ToSchema)]
 pub struct UpdateResourceUses {
     pub uses_remaining: i32,
+    pub reset_on: Option<ResourceReset>,
 }
 
 #[derive(Debug, Serialize, sqlx::FromRow, utoipa::ToSchema)]
@@ -384,6 +401,48 @@ pub struct CharacterResourcePoolRow {
     pub character_id: Uuid,
     pub resource_name: String,
     pub uses_remaining: i32,
+    pub reset_on: Option<String>,
+}
+
+// GET /characters/:id/resources
+#[utoipa::path(
+    get,
+    path = "/characters/{id}/resources",
+    tag = "characters",
+    summary = "List all resource pools for a character",
+    security(("bearerAuth" = [])),
+    params(
+        ("id" = Uuid, Path, description = "Character UUID")
+    ),
+    responses(
+        (status = 200, description = "List character resource pools", body = Vec<CharacterResourcePoolRow>),
+        (status = 400, description = "Bad request: malformed UUID", body = ErrorResponse),
+        (status = 401, description = "Unauthorized", body = ErrorResponse),
+        (status = 404, description = "Character not found, or it belongs to another user", body = ErrorResponse),
+        (status = 500, description = "Internal server error", body = ErrorResponse)
+    )
+)]
+pub async fn get_resource_uses(
+    State(state): State<AppState>,
+    AuthUser(user_id): AuthUser,
+    WithJsonRejection(Path(character_id)): WithJsonRejection<Path<Uuid>>,
+) -> Result<Json<Vec<CharacterResourcePoolRow>>> {
+    verify_character_ownership(&state.db, character_id, user_id).await?;
+
+    let rows = sqlx::query_as!(
+        CharacterResourcePoolRow,
+        r#"
+        SELECT character_id, resource_name, uses_remaining, reset_on
+        FROM character_resource_pools
+        WHERE character_id = $1
+        ORDER BY resource_name ASC
+        "#,
+        character_id
+    )
+    .fetch_all(&state.db)
+    .await?;
+
+    Ok(Json(rows))
 }
 
 // PATCH /characters/:id/resources/:resource_name
@@ -415,18 +474,23 @@ pub async fn update_resource_uses(
 ) -> Result<Json<CharacterResourcePoolRow>> {
     verify_character_ownership(&state.db, character_id, user_id).await?;
 
+    let reset_on = payload.reset_on.map(ResourceReset::as_str);
+
     let row = sqlx::query_as!(
         CharacterResourcePoolRow,
         r#"
-        INSERT INTO character_resource_pools (character_id, resource_name, uses_remaining)
-        VALUES ($1, $2, $3)
+        INSERT INTO character_resource_pools (character_id, resource_name, uses_remaining, reset_on)
+        VALUES ($1, $2, $3, $4)
         ON CONFLICT (character_id, resource_name)
-        DO UPDATE SET uses_remaining = EXCLUDED.uses_remaining
-        RETURNING character_id, resource_name, uses_remaining
+        DO UPDATE SET
+            uses_remaining = EXCLUDED.uses_remaining,
+            reset_on = COALESCE(EXCLUDED.reset_on, character_resource_pools.reset_on)
+        RETURNING character_id, resource_name, uses_remaining, reset_on
         "#,
         character_id,
         resource_name,
-        payload.uses_remaining
+        payload.uses_remaining,
+        reset_on
     )
     .fetch_one(&state.db)
     .await?;
