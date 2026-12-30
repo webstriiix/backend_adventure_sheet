@@ -1762,6 +1762,119 @@ Update death save successes or failures. Both `successes` and `failures` are opt
 
 ---
 
+### `GET /characters/{id}/conditions`
+
+Get the active conditions for a character.
+
+**Path Parameters:**
+
+| Param | Type | Description |
+|---|---|---|
+| `id` | UUID | Character ID |
+
+**Response:** `200 OK`
+```json
+{
+  "conditions": ["Poisoned", "Prone"]
+}
+```
+
+**Errors:**
+- `400 Bad Request` — Malformed UUID.
+- `401 Unauthorized` — Missing or invalid token.
+- `404 Not Found` — Character not found or belongs to another user.
+
+---
+
+### `PUT /characters/{id}/conditions`
+
+Replace the active conditions for a character. Names are matched case-insensitively with surrounding whitespace trimmed, deduplicated in first-seen order, and stored with canonical spelling (`Blinded`, `Charmed`, `Deafened`, `Exhaustion`, `Frightened`, `Grappled`, `Incapacitated`, `Invisible`, `Paralyzed`, `Petrified`, `Poisoned`, `Prone`, `Restrained`, `Stunned`, `Unconscious`).
+
+**Path Parameters:**
+
+| Param | Type | Description |
+|---|---|---|
+| `id` | UUID | Character ID |
+
+**Request Body:**
+```json
+{
+  "conditions": ["Poisoned"]
+}
+```
+
+**Response:** `200 OK`
+```json
+{
+  "conditions": ["Poisoned"]
+}
+```
+
+**Errors:**
+- `400 Bad Request` — Unknown condition name (`unknown condition: <name>`).
+- `401 Unauthorized` — Missing or invalid token.
+- `404 Not Found` — Character not found or belongs to another user.
+- `422 Unprocessable Entity` — Invalid JSON body.
+
+---
+
+### `GET /characters/{id}/concentration`
+
+Get the active concentration spell for a character.
+
+**Path Parameters:**
+
+| Param | Type | Description |
+|---|---|---|
+| `id` | UUID | Character ID |
+
+**Response:** `200 OK`
+```json
+{
+  "spell_id": 12
+}
+```
+Returns `{ "spell_id": null }` when the character is not concentrating on a spell.
+
+**Errors:**
+- `400 Bad Request` — Malformed UUID.
+- `401 Unauthorized` — Missing or invalid token.
+- `404 Not Found` — Character not found or belongs to another user.
+
+---
+
+### `PUT /characters/{id}/concentration`
+
+Set or clear the active concentration spell for a character. Passing `null` (or omitting `spell_id`) clears concentration.
+
+**Path Parameters:**
+
+| Param | Type | Description |
+|---|---|---|
+| `id` | UUID | Character ID |
+
+**Request Body:**
+```json
+{
+  "spell_id": 12
+}
+```
+
+**Response:** `200 OK`
+```json
+{
+  "spell_id": 12
+}
+```
+
+**Errors:**
+- `400 Bad Request` — Unknown spell (`unknown spell: <id>`).
+- `401 Unauthorized` — Missing or invalid token.
+- `404 Not Found` — Character not found or belongs to another user.
+- `422 Unprocessable Entity` — Invalid JSON body.
+
+---
+
 ### `GET /characters/{id}/spell-slots`
 
 Get all spell slots for a character that have been expended.
@@ -2483,6 +2596,10 @@ X-Admin-Token: <admin token>
 | `POST` | `/characters/{id}/classes/{class_id}/level-up` | Yes | Level up a class by 1 level |
 | `PATCH` | `/characters/{id}/classes/{class_id}` | Yes | Update class level/subclass |
 | `PATCH` | `/characters/{id}/death-saves` | Yes | Update death saves |
+| `GET` | `/characters/{id}/conditions` | Yes | Get active conditions |
+| `PUT` | `/characters/{id}/conditions` | Yes | Replace active conditions |
+| `GET` | `/characters/{id}/concentration` | Yes | Get active concentration spell |
+| `PUT` | `/characters/{id}/concentration` | Yes | Set or clear concentration spell |
 | `GET` | `/characters/{id}/spell-slots` | Yes | List expended spell slots |
 | `GET` | `/characters/{id}/spell-slots/{level}` | Yes | Get expended spell slot by level |
 | `PATCH` | `/characters/{id}/spell-slots/{level}` | Yes | Update expended spell slots |

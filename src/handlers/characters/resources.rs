@@ -5,8 +5,9 @@ use crate::{
     db::AppState,
     error::{AppError, ErrorResponse, Result},
     models::character::{
-        Character, CharacterHitDice, CharacterHitDiceResponse, CharacterSpellSlot, UpdateHitDice,
-        UpdateSpellSlot,
+        Character, CharacterConcentration, CharacterConditions, CharacterHitDice,
+        CharacterHitDiceResponse, CharacterSpellSlot, UpdateHitDice, UpdateSpellSlot,
+        parse_condition,
     },
 };
 use axum::{
@@ -103,6 +104,194 @@ pub async fn update_death_saves(
     .await?;
 
     Ok(Json(character))
+}
+
+// GET /characters/:id/conditions
+#[utoipa::path(
+    get,
+    path = "/characters/{id}/conditions",
+    tag = "characters",
+    summary = "Get active conditions for a character",
+    security(("bearerAuth" = [])),
+    params(
+        ("id" = Uuid, Path, description = "Character UUID")
+    ),
+    responses(
+        (status = 200, description = "Active conditions", body = CharacterConditions),
+        (status = 400, description = "Bad request: malformed UUID", body = ErrorResponse),
+        (status = 401, description = "Unauthorized", body = ErrorResponse),
+        (status = 404, description = "Character not found, or it belongs to another user", body = ErrorResponse),
+        (status = 500, description = "Internal server error", body = ErrorResponse)
+    )
+)]
+pub async fn get_conditions(
+    State(state): State<AppState>,
+    AuthUser(user_id): AuthUser,
+    WithJsonRejection(Path(id)): WithJsonRejection<Path<Uuid>>,
+) -> Result<Json<CharacterConditions>> {
+    let conditions = sqlx::query_scalar!(
+        "SELECT conditions FROM characters WHERE id = $1 AND user_id = $2",
+        id,
+        user_id
+    )
+    .fetch_optional(&state.db)
+    .await?
+    .ok_or(AppError::NotFound("Character not found".into()))?;
+
+    Ok(Json(CharacterConditions { conditions }))
+}
+
+// PUT /characters/:id/conditions
+#[utoipa::path(
+    put,
+    path = "/characters/{id}/conditions",
+    tag = "characters",
+    summary = "Replace active conditions for a character",
+    security(("bearerAuth" = [])),
+    params(
+        ("id" = Uuid, Path, description = "Character UUID")
+    ),
+    request_body = CharacterConditions,
+    responses(
+        (status = 200, description = "Active conditions updated", body = CharacterConditions),
+        (status = 400, description = "Bad request: unknown condition", body = ErrorResponse),
+        (status = 401, description = "Unauthorized", body = ErrorResponse),
+        (status = 404, description = "Character not found, or it belongs to another user", body = ErrorResponse),
+        (status = 422, description = "Unprocessable: JSON deserialization failed"),
+        (status = 500, description = "Internal server error", body = ErrorResponse)
+    )
+)]
+pub async fn update_conditions(
+    State(state): State<AppState>,
+    AuthUser(user_id): AuthUser,
+    WithJsonRejection(Path(id)): WithJsonRejection<Path<Uuid>>,
+    ValidatedJson(payload): ValidatedJson<CharacterConditions>,
+) -> Result<Json<CharacterConditions>> {
+    let mut normalized = Vec::new();
+    for raw in &payload.conditions {
+        let canonical = parse_condition(raw).map_err(AppError::BadRequest)?;
+        if !normalized.iter().any(|c| c == canonical) {
+            normalized.push(canonical.to_string());
+        }
+    }
+
+    let conditions = sqlx::query_scalar!(
+        r#"
+        UPDATE characters SET
+            conditions = $1,
+            updated_at = now()
+        WHERE id = $2 AND user_id = $3
+        RETURNING conditions
+        "#,
+        &normalized,
+        id,
+        user_id
+    )
+    .fetch_optional(&state.db)
+    .await?
+    .ok_or(AppError::NotFound("Character not found".into()))?;
+
+    Ok(Json(CharacterConditions { conditions }))
+}
+
+// GET /characters/:id/concentration
+#[utoipa::path(
+    get,
+    path = "/characters/{id}/concentration",
+    tag = "characters",
+    summary = "Get active concentration spell for a character",
+    security(("bearerAuth" = [])),
+    params(
+        ("id" = Uuid, Path, description = "Character UUID")
+    ),
+    responses(
+        (status = 200, description = "Active concentration spell", body = CharacterConcentration),
+        (status = 400, description = "Bad request: malformed UUID", body = ErrorResponse),
+        (status = 401, description = "Unauthorized", body = ErrorResponse),
+        (status = 404, description = "Character not found, or it belongs to another user", body = ErrorResponse),
+        (status = 500, description = "Internal server error", body = ErrorResponse)
+    )
+)]
+pub async fn get_concentration(
+    State(state): State<AppState>,
+    AuthUser(user_id): AuthUser,
+    WithJsonRejection(Path(id)): WithJsonRejection<Path<Uuid>>,
+) -> Result<Json<CharacterConcentration>> {
+    let spell_id = sqlx::query_scalar!(
+        "SELECT concentration_spell_id FROM characters WHERE id = $1 AND user_id = $2",
+        id,
+        user_id
+    )
+    .fetch_optional(&state.db)
+    .await?
+    .ok_or(AppError::NotFound("Character not found".into()))?;
+
+    Ok(Json(CharacterConcentration { spell_id }))
+}
+
+// PUT /characters/:id/concentration
+#[utoipa::path(
+    put,
+    path = "/characters/{id}/concentration",
+    tag = "characters",
+    summary = "Set or clear active concentration spell for a character",
+    security(("bearerAuth" = [])),
+    params(
+        ("id" = Uuid, Path, description = "Character UUID")
+    ),
+    request_body = CharacterConcentration,
+    responses(
+        (status = 200, description = "Active concentration spell updated", body = CharacterConcentration),
+        (status = 400, description = "Bad request: unknown spell", body = ErrorResponse),
+        (status = 401, description = "Unauthorized", body = ErrorResponse),
+        (status = 404, description = "Character not found, or it belongs to another user", body = ErrorResponse),
+        (status = 422, description = "Unprocessable: JSON deserialization failed"),
+        (status = 500, description = "Internal server error", body = ErrorResponse)
+    )
+)]
+pub async fn update_concentration(
+    State(state): State<AppState>,
+    AuthUser(user_id): AuthUser,
+    WithJsonRejection(Path(id)): WithJsonRejection<Path<Uuid>>,
+    ValidatedJson(payload): ValidatedJson<CharacterConcentration>,
+) -> Result<Json<CharacterConcentration>> {
+    let exists = sqlx::query_scalar!(
+        "SELECT id FROM characters WHERE id = $1 AND user_id = $2",
+        id,
+        user_id
+    )
+    .fetch_optional(&state.db)
+    .await?;
+
+    if exists.is_none() {
+        return Err(AppError::NotFound("Character not found".into()));
+    }
+
+    if let Some(sid) = payload.spell_id {
+        let spell_exists = sqlx::query_scalar!("SELECT 1 FROM spells WHERE id = $1", sid)
+            .fetch_optional(&state.db)
+            .await?;
+        if spell_exists.is_none() {
+            return Err(AppError::BadRequest(format!("unknown spell: {sid}")));
+        }
+    }
+
+    let spell_id = sqlx::query_scalar!(
+        r#"
+        UPDATE characters SET
+            concentration_spell_id = $1,
+            updated_at = now()
+        WHERE id = $2 AND user_id = $3
+        RETURNING concentration_spell_id
+        "#,
+        payload.spell_id,
+        id,
+        user_id
+    )
+    .fetch_one(&state.db)
+    .await?;
+
+    Ok(Json(CharacterConcentration { spell_id }))
 }
 
 // GET /characters/:id/spell-slots

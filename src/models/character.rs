@@ -138,6 +138,43 @@ pub fn parse_size(size: &str) -> std::result::Result<&'static str, String> {
         .ok_or_else(|| format!("size must be one of: {}", SIZES.join(", ")))
 }
 
+/// Standard conditions a character can have.
+pub const CONDITIONS: [&str; 15] = [
+    "Blinded",
+    "Charmed",
+    "Deafened",
+    "Exhaustion",
+    "Frightened",
+    "Grappled",
+    "Incapacitated",
+    "Invisible",
+    "Paralyzed",
+    "Petrified",
+    "Poisoned",
+    "Prone",
+    "Restrained",
+    "Stunned",
+    "Unconscious",
+];
+
+/// The stored spelling of a condition, e.g. "Poisoned" for " poisoned ".
+pub fn parse_condition(condition: &str) -> std::result::Result<&'static str, String> {
+    CONDITIONS
+        .into_iter()
+        .find(|c| c.eq_ignore_ascii_case(condition.trim()))
+        .ok_or_else(|| format!("unknown condition: {condition}"))
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, utoipa::ToSchema)]
+pub struct CharacterConditions {
+    pub conditions: Vec<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, utoipa::ToSchema)]
+pub struct CharacterConcentration {
+    pub spell_id: Option<i32>,
+}
+
 #[derive(Debug, Serialize, Deserialize, sqlx::FromRow, utoipa::ToSchema)]
 pub struct CharacterSpellSlot {
     pub character_id: Uuid,

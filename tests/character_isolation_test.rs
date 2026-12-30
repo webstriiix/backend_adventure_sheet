@@ -55,6 +55,16 @@ const PAYLOADS: &[(&str, &str)] = &[
         "patch /characters/{id}/death-saves",
         r#"{"successes":1,"failures":0}"#,
     ),
+    ("get /characters/{id}/conditions", ""),
+    (
+        "put /characters/{id}/conditions",
+        r#"{"conditions":["Poisoned"]}"#,
+    ),
+    ("get /characters/{id}/concentration", ""),
+    (
+        "put /characters/{id}/concentration",
+        r#"{"spell_id":null}"#,
+    ),
     (
         "patch /characters/{id}/spell-slots/{level}",
         r#"{"expended":1}"#,
