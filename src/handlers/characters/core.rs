@@ -979,7 +979,7 @@ pub async fn update_character(
         // character's XP says nothing about it.
         let new_level = xp_to_level(payload.experience_pts);
 
-        sqlx::query!(
+        let inserted = sqlx::query!(
             r#"
             INSERT INTO character_classes (character_id, class_id, level, is_primary)
             VALUES ($1, $2, $3, true)
@@ -991,6 +991,10 @@ pub async fn update_character(
         )
         .execute(&mut *tx)
         .await?;
+
+        if inserted.rows_affected() > 0 && new_level == 20 {
+            super::capstone::apply(&mut tx, updated.id, class_id, 0).await?;
+        }
 
         // Mark this class as primary, others as non-primary
         sqlx::query!(

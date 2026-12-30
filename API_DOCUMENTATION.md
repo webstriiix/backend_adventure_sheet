@@ -1092,7 +1092,7 @@ Add a new class to a character (Multiclassing). Validates that the character mee
 
 ### `PATCH /characters/{id}/classes/{class_id}`
 
-Update a character's level in a specific class and optionally assign a subclass. Validates that the level is between 1 and 20, that the total character level does not exceed 20, and that the subclass unlock level requirement has been met. If `subclass_id` is omitted, the currently chosen subclass is preserved.
+Update a character's level in a specific class and optionally assign a subclass. Validates that the level is between 1 and 20, that the total character level does not exceed 20, and that the subclass unlock level requirement has been met. If `subclass_id` is omitted, the currently chosen subclass is preserved. Reaching or leaving level 20 also applies or reverts any applicable level 20 ability score increases.
 
 **Path Parameters:**
 
@@ -1119,7 +1119,7 @@ Update a character's level in a specific class and optionally assign a subclass.
 
 ### `POST /characters/{id}/classes/{class_id}/level-up`
 
-Level up a character class by exactly 1 level.
+Level up a character class by exactly 1 level. When a class reaches level 20, any applicable level 20 ability score increases (and any resulting max HP from Constitution) are applied automatically and included in `hp_gain.feature_bonus`.
 
 - Character must already have the class (404 otherwise).
 - Class level and total character level cannot exceed 20 (400 if exceeded).
@@ -1199,7 +1199,7 @@ Level up a character class by exactly 1 level.
 
 ### `POST /characters/{id}/classes/{class_id}/level-down`
 
-Lowers one class to a lower level and removes what the dropped levels gave.
+Lowers one class to a lower level and removes what the dropped levels gave. If the class was level 20, any server-applied level 20 ability score increases and resulting max HP are also reverted.
 
 - Every dropped level takes away the fixed HP gain `die_size / 2 + 1 + con_modifier` (at least 1), whatever the level-up rolled. Max HP never drops below 1, and current HP is lowered to the new maximum when it is above it.
 - ASI choices of this class above the new level are undone: ability scores, the feat, and the max HP that a Constitution increase added.

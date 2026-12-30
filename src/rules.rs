@@ -1077,6 +1077,46 @@ pub fn max_hp_bonus(sources: &HpBonusSources) -> i32 {
     bonus
 }
 
+/// Ability score increases granted when a class reaches level 20.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Capstone {
+    pub first: &'static str,
+    pub second: &'static str,
+    pub amount: i32,
+    pub cap: i32,
+}
+
+/// Returns the level 20 ability score increases for a class and source slug, if any.
+pub fn capstone_scores(class_name: &str, source_slug: &str) -> Option<Capstone> {
+    match (class_name, source_slug) {
+        ("Barbarian", "PHB") => Some(Capstone {
+            first: "str",
+            second: "con",
+            amount: 4,
+            cap: 24,
+        }),
+        ("Barbarian", "XPHB") => Some(Capstone {
+            first: "str",
+            second: "con",
+            amount: 4,
+            cap: 25,
+        }),
+        ("Monk", "XPHB") => Some(Capstone {
+            first: "dex",
+            second: "wis",
+            amount: 4,
+            cap: 25,
+        }),
+        _ => None,
+    }
+}
+
+/// Calculates how much an ability score increases without exceeding `cap`.
+/// Scores already at or above `cap` are not reduced.
+pub fn capped_increase(score: i32, amount: i32, cap: i32) -> i32 {
+    amount.min((cap - score).max(0))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -2064,5 +2104,30 @@ mod tests {
             draconic_sorcerer_level: 3,
         };
         assert_eq!(max_hp_bonus(&all), 10 + 40 + 5 + 3);
+    }
+
+    #[test]
+    fn test_capstone_scores_and_capped_increase() {
+        let barb_phb = capstone_scores("Barbarian", "PHB").unwrap();
+        assert_eq!(barb_phb.first, "str");
+        assert_eq!(barb_phb.second, "con");
+        assert_eq!(barb_phb.amount, 4);
+        assert_eq!(barb_phb.cap, 24);
+
+        let barb_xphb = capstone_scores("Barbarian", "XPHB").unwrap();
+        assert_eq!(barb_xphb.cap, 25);
+
+        let monk_xphb = capstone_scores("Monk", "XPHB").unwrap();
+        assert_eq!(monk_xphb.first, "dex");
+        assert_eq!(monk_xphb.second, "wis");
+        assert_eq!(monk_xphb.cap, 25);
+
+        assert!(capstone_scores("Monk", "PHB").is_none());
+        assert!(capstone_scores("Fighter", "XPHB").is_none());
+
+        assert_eq!(capped_increase(20, 4, 25), 4);
+        assert_eq!(capped_increase(23, 4, 25), 2);
+        assert_eq!(capped_increase(25, 4, 25), 0);
+        assert_eq!(capped_increase(27, 4, 25), 0);
     }
 }
