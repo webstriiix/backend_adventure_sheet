@@ -1,0 +1,62 @@
+name: Test
+
+# Runs on every pull request, also when only documents change, because
+# routes_documented_test compares the routes with API_DOCUMENTATION.md.
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: test-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  test:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    services:
+      # sqlx checks every query against a real schema while compiling, and each
+      # test creates a database of its own.
+      postgres:
+        image: postgres:18-alpine
+        env:
+          POSTGRES_PASSWORD: build
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 2s
+          --health-retries 30
+    env:
+      DATABASE_URL: postgres://postgres:build@localhost:5432/postgres
+      # About 50 test programs; without debug info they are smaller and link faster.
+      CARGO_PROFILE_DEV_DEBUG: "0"
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: Swatinem/rust-cache@v2
+
+      - name: Create the schema
+        run: |
+          for file in migrations/*.sql; do
+            psql "$DATABASE_URL" --quiet --single-transaction --set ON_ERROR_STOP=1 --file "$file"
+          done
+
+      # The compendium is not in this repository. The background importer only
+      # needs this file to exist, so an empty one lets three more tests run.
+      - name: Stand in for the compendium
+        run: |
+          mkdir -p adventure_sheet_json/data
+          echo '{"backgroundFluff": []}' > adventure_sheet_json/data/fluff-backgrounds.json
+
+      # The two skipped tests read real compendium data.
+      - name: Test
+        run: >-
+          cargo test --locked --no-fail-fast --
+          --skip test_importer_race_lineages
+          --skip seed_scratch_db_for_inspection

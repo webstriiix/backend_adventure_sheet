@@ -23,7 +23,7 @@ Kekurangan yang diketahui:
 - Fighting style, invocation, dan metamagic tidak ada di manifest progression; CLI menghitung
   slotnya sendiri.
 - HP tambahan dari Tough dan Draconic Resilience belum dihitung.
-- CI belum menjalankan `cargo test`.
+- CI sudah menjalankan `cargo test`, tetapi job `test` belum wajib lolos di ruleset `main`.
 - `RENDER_DEPLOY_HOOK` belum dipasang (dicek di log 27 Des), jadi deploy masih manual.
 
 ## Keputusan pemilik

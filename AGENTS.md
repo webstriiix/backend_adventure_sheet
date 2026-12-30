@@ -30,8 +30,11 @@ cargo test --locked --test level_up_test     # satu file tes
   - `test_importer_stores_tool_and_language_proficiencies_idempotent`
   - `test_contract_success_and_error_responses_match_spec`
   - `test_importer_race_lineages`
-- CI (`image.yml`) hanya meng-compile dan memeriksa bahwa image bisa menyala. CI **tidak
-  menjalankan `cargo test`**, jadi jalankan sendiri sebelum PR.
+- CI menjalankan `cargo test` di setiap PR (`test.yml`), selain `test_importer_race_lineages`
+  dan `seed_scratch_db_for_inspection`. Tiga tes lain di daftar itu bisa jalan di sana karena
+  CI membuat `fluff-backgrounds.json` kosong. `image.yml` hanya meng-compile dan memeriksa
+  bahwa image bisa menyala.
+- Tes baru jangan bergantung pada `adventure_sheet_json/`, supaya ikut jalan di CI.
 - `main` belum rapi menurut `cargo fmt`. Rapikan hanya baris yang kamu ubah, jangan seluruh
   repo di PR fitur.
 
