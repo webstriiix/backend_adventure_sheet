@@ -1049,6 +1049,34 @@ pub fn pact_magic_slots(class_table: &[serde_json::Value], class_level: i32) -> 
     Some((max, slot_level))
 }
 
+/// Sources that contribute flat or per-level bonuses to a character's maximum HP.
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub struct HpBonusSources {
+    pub total_level: i32,
+    pub tough: bool,
+    pub boon_of_fortitude: bool,
+    pub dwarven: bool,
+    pub draconic_sorcerer_level: i32,
+}
+
+/// Calculates the total max HP bonus from feats, species/subrace, and subclass features.
+pub fn max_hp_bonus(sources: &HpBonusSources) -> i32 {
+    let mut bonus = 0;
+    if sources.tough {
+        bonus += 2 * sources.total_level;
+    }
+    if sources.boon_of_fortitude {
+        bonus += 40;
+    }
+    if sources.dwarven {
+        bonus += sources.total_level;
+    }
+    if sources.draconic_sorcerer_level > 0 {
+        bonus += sources.draconic_sorcerer_level;
+    }
+    bonus
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -2014,5 +2042,27 @@ mod tests {
         // Out of range
         assert_eq!(pact_magic_slots(&class_table, 0), None);
         assert_eq!(pact_magic_slots(&class_table, 21), None);
+    }
+
+    #[test]
+    fn test_max_hp_bonus() {
+        let empty = HpBonusSources::default();
+        assert_eq!(max_hp_bonus(&empty), 0);
+
+        let tough = HpBonusSources {
+            total_level: 5,
+            tough: true,
+            ..Default::default()
+        };
+        assert_eq!(max_hp_bonus(&tough), 10);
+
+        let all = HpBonusSources {
+            total_level: 5,
+            tough: true,
+            boon_of_fortitude: true,
+            dwarven: true,
+            draconic_sorcerer_level: 3,
+        };
+        assert_eq!(max_hp_bonus(&all), 10 + 40 + 5 + 3);
     }
 }

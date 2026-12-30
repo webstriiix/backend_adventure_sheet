@@ -5,6 +5,7 @@ pub mod classes;
 pub mod combat;
 pub mod core;
 pub mod feats;
+pub mod hp_bonus;
 pub mod inventory;
 pub mod optional_features;
 pub mod proficiencies;

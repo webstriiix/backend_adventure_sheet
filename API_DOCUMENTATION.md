@@ -712,6 +712,10 @@ All operations are scoped to the authenticated user's characters.
 
 Create a new character.
 
+The server calculates starting `max_hp` from the class hit die and Constitution modifier, plus the HP bonus of Tough, Boon of Fortitude, Dwarf (XPHB), Hill Dwarf (PHB), and Draconic Sorcerer.
+
+The server keeps that bonus up to date when a feat, species, subclass, or class level changes, and moves `max_hp` and `current_hp` by the difference only. HP typed in by the player stays. For a character created before this feature, the first such change takes the current `max_hp` as already including the bonus. In `PUT /characters/{id}`, the difference is added to the `max_hp` that was sent, so clients should use the `max_hp` of the response.
+
 **Request Body:**
 ```json
 {
@@ -1165,6 +1169,7 @@ Level up a character class by exactly 1 level.
     "base": 6,
     "con_modifier": 2,
     "gained": 8,
+    "feature_bonus": 0,
     "new_max_hp": 28,
     "new_current_hp": 28
   },

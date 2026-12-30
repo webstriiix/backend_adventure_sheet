@@ -567,6 +567,7 @@ pub struct LevelUpHpGain {
     pub base: i32,
     pub con_modifier: i32,
     pub gained: i32,
+    pub feature_bonus: i32,
     pub new_max_hp: i32,
     pub new_current_hp: i32,
 }
