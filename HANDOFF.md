@@ -4,16 +4,17 @@ Keadaan per 30 Des 2026. Aturan yang tetap ada di [AGENTS.md](AGENTS.md).
 
 ## Status
 
-- Server online menjalankan `c920053` (deploy 30 Des 2026). Yang sudah aktif: sisa pemakaian
+- Server online menjalankan `27f056f` (deploy 30 Des 2026). Yang sudah aktif: sisa pemakaian
   fitur di server, HP dari kenaikan CON, HP dari Tough, Boon of Fortitude, Dwarf, dan Draconic
-  Sorcerer, serta skor level 20. Pakai CLI 0.13.0 ke atas, karena versi lebih lama bisa menimpa
-  HP dan skor dari server dengan angka lama.
+  Sorcerer, skor level 20, serta condition dan concentration karakter. Pakai CLI 0.13.0 ke atas,
+  karena versi lebih lama bisa menimpa HP dan skor dari server dengan angka lama.
 - Lima tes gagal di checkout bersih karena butuh data yang tidak ada di git; lihat AGENTS.md.
   Job `test` di CI wajib lolos sebelum merge ke `main`.
 - Sudah ada: akun, karakter, level up dan down, multiclass, spell, inventory, rest, feat,
   weapon mastery, pilihan class (`optional-features`), impor compendium, mode server privat.
-- Server juga sudah menyimpan condition (`GET/PUT /characters/{id}/conditions`) dan
-  concentration (`GET/PUT /characters/{id}/concentration`) karakter, belum di-deploy.
+- Server menyimpan condition (`GET/PUT /characters/{id}/conditions`) dan concentration
+  (`GET/PUT /characters/{id}/concentration`) karakter; CLI memakainya mulai 0.15.0, dan CLI
+  lebih lama tetap jalan.
 
 ## Pekerjaan berikutnya
 
