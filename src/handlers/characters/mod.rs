@@ -1,5 +1,6 @@
 pub mod actions;
 pub mod asi;
+pub mod capstone;
 pub mod class_shrink;
 pub mod classes;
 pub mod combat;

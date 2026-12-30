@@ -157,6 +157,12 @@ pub async fn shrink_class(
             None => None,
         };
 
+    let capstone_reverted = if level_before == 20 {
+        super::capstone::revert(&mut **tx, character_id, class_id).await?
+    } else {
+        None
+    };
+
     // ── ASIs taken under this class above the new level
     let asi_rows = sqlx::query!(
         r#"
@@ -214,6 +220,16 @@ pub async fn shrink_class(
     };
     let new_max_hp = (char_row.max_hp - lost_levels * per_level - con_hp_lost).max(1);
     let mut hp_lost = char_row.max_hp - new_max_hp;
+    if let Some(ref rev) = capstone_reverted {
+        hp_lost += rev.hp;
+        removed.push(format!(
+            "-{} {} and -{} {} from the level 20 feature",
+            rev.first_amount,
+            rev.first_ability.to_uppercase(),
+            rev.second_amount,
+            rev.second_ability.to_uppercase()
+        ));
+    }
     let new_current_hp = char_row.current_hp.min(new_max_hp);
 
     sqlx::query!(

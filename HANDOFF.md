@@ -5,9 +5,10 @@ Keadaan per 30 Des 2026. Aturan yang tetap ada di [AGENTS.md](AGENTS.md).
 ## Status
 
 - Server online menjalankan `589510e` (deploy 30 Des 2026): sisa pemakaian fitur di server dan HP
-  dari kenaikan CON sudah aktif. HP dari Tough, Boon of Fortitude, Dwarf, dan Draconic Sorcerer
-  masuk `main` sesudahnya dan butuh deploy. CLI 0.12.0 bisa menimpa HP baru saat level diubah di
-  form edit atau feat dihapus, jadi rilis CLI yang memuat ulang karakter lebih dulu.
+  dari kenaikan CON sudah aktif. HP dari Tough, Boon of Fortitude, Dwarf, dan Draconic Sorcerer,
+  serta skor level 20, masuk `main` sesudahnya dan butuh deploy. CLI 0.12.0 bisa menimpa HP baru
+  saat level diubah di form edit atau feat dihapus, jadi rilis CLI yang memuat ulang karakter
+  lebih dulu.
 - Lima tes gagal di checkout bersih karena butuh data yang tidak ada di git; lihat AGENTS.md.
   Job `test` di CI wajib lolos sebelum merge ke `main`.
 - Sudah ada: akun, karakter, level up dan down, multiclass, spell, inventory, rest, feat,
@@ -25,7 +26,6 @@ Kekurangan yang diketahui:
   hanya kembali satu pemakaian saat short rest; klien harus mengirim angkanya sendiri.
 - Fighting style, invocation, dan metamagic tidak ada di manifest progression; CLI menghitung
   slotnya sendiri.
-- HP tambahan dari Tough dan Draconic Resilience belum dihitung.
 - Kenaikan CON lewat ASI menambah HP maksimum. Pilihan yang dibuat sebelum itu
   (`character_asi_choices.max_hp_gain` kosong) tidak dikoreksi, karena pemain mungkin sudah
   membetulkan HP-nya sendiri.

@@ -340,7 +340,22 @@ pub async fn update_character_class(
     let mut tx = state.db.begin().await?;
     super::hp_bonus::before_change(&mut tx, character_id).await?;
 
-    let result = sqlx::query!(
+    let old_level = sqlx::query_scalar!(
+        "SELECT level FROM character_classes WHERE character_id = $1 AND class_id = $2 FOR UPDATE",
+        character_id,
+        class_id
+    )
+    .fetch_optional(&mut *tx)
+    .await?
+    .ok_or(AppError::NotFound(
+        "Character does not have this class".into(),
+    ))?;
+
+    if old_level == 20 && payload.level < 20 {
+        super::capstone::revert(&mut tx, character_id, class_id).await?;
+    }
+
+    sqlx::query!(
         r#"
         UPDATE character_classes
         SET level = $1, subclass_id = COALESCE($2, subclass_id)
@@ -354,10 +369,8 @@ pub async fn update_character_class(
     .execute(&mut *tx)
     .await?;
 
-    if result.rows_affected() == 0 {
-        return Err(AppError::NotFound(
-            "Character does not have this class".into(),
-        ));
+    if old_level < 20 && payload.level == 20 {
+        super::capstone::apply(&mut tx, character_id, class_id, old_level).await?;
     }
 
     super::hp_bonus::after_change(&mut tx, character_id).await?;
@@ -588,7 +601,8 @@ pub async fn level_up_character_class_with_rng<R: rand::RngCore + Send>(
     .execute(&mut *tx)
     .await?;
 
-    let feature_bonus = super::hp_bonus::after_change(&mut tx, character_id).await?;
+    let capstone_hp = super::capstone::apply(&mut tx, character_id, class_id, level_before).await?;
+    let feature_bonus = capstone_hp + super::hp_bonus::after_change(&mut tx, character_id).await?;
     let final_hp = sqlx::query!(
         "SELECT max_hp, current_hp FROM characters WHERE id = $1",
         character_id
