@@ -4,11 +4,10 @@ Keadaan per 30 Des 2026. Aturan yang tetap ada di [AGENTS.md](AGENTS.md).
 
 ## Status
 
-- Server online menjalankan `589510e` (deploy 30 Des 2026): sisa pemakaian fitur di server dan HP
-  dari kenaikan CON sudah aktif. HP dari Tough, Boon of Fortitude, Dwarf, dan Draconic Sorcerer,
-  serta skor level 20, masuk `main` sesudahnya dan butuh deploy. CLI 0.12.0 bisa menimpa HP baru
-  saat level diubah di form edit atau feat dihapus, jadi rilis CLI yang memuat ulang karakter
-  lebih dulu.
+- Server online menjalankan `c920053` (deploy 30 Des 2026). Yang sudah aktif: sisa pemakaian
+  fitur di server, HP dari kenaikan CON, HP dari Tough, Boon of Fortitude, Dwarf, dan Draconic
+  Sorcerer, serta skor level 20. Pakai CLI 0.13.0 ke atas, karena versi lebih lama bisa menimpa
+  HP dan skor dari server dengan angka lama.
 - Lima tes gagal di checkout bersih karena butuh data yang tidak ada di git; lihat AGENTS.md.
   Job `test` di CI wajib lolos sebelum merge ke `main`.
 - Sudah ada: akun, karakter, level up dan down, multiclass, spell, inventory, rest, feat,
@@ -26,9 +25,10 @@ Kekurangan yang diketahui:
   hanya kembali satu pemakaian saat short rest; klien harus mengirim angkanya sendiri.
 - Fighting style, invocation, dan metamagic tidak ada di manifest progression; CLI menghitung
   slotnya sendiri.
-- Kenaikan CON lewat ASI menambah HP maksimum. Pilihan yang dibuat sebelum itu
-  (`character_asi_choices.max_hp_gain` kosong) tidak dikoreksi, karena pemain mungkin sudah
-  membetulkan HP-nya sendiri.
+- Karakter atau pilihan lama sebelum fitur HP otomatis (`characters.hp_bonus` kosong), CON lewat
+  ASI (`character_asi_choices.max_hp_gain` kosong), dan skor level 20
+  (`character_classes.capstone_hp` kosong) tidak dikoreksi, karena pemain mungkin sudah
+  membetulkannya sendiri.
 - `RENDER_DEPLOY_HOOK` belum dipasang (dicek di log 27 Des), jadi deploy masih manual.
 
 ## Keputusan pemilik
