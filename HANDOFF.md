@@ -4,10 +4,10 @@ Keadaan per 30 Des 2026. Aturan yang tetap ada di [AGENTS.md](AGENTS.md).
 
 ## Status
 
-- `main` terakhir yang mengubah kode: `c342055` (27 Des 2026). Server online sudah menjalankan
-  versi itu sejak 30 Des. Tidak ada PR yang terbuka.
-- 246 tes lolos. Lima gagal di checkout bersih karena butuh data yang tidak ada di git; lihat
-  AGENTS.md. Job `test` di CI wajib lolos sebelum merge ke `main`.
+- Server online terakhir diketahui menjalankan `c342055` (deploy 30 Des 2026). Sisa pemakaian
+  fitur di server (PR 12) dan HP dari kenaikan CON masuk `main` sesudahnya dan butuh deploy.
+- Lima tes gagal di checkout bersih karena butuh data yang tidak ada di git; lihat AGENTS.md.
+  Job `test` di CI wajib lolos sebelum merge ke `main`.
 - Sudah ada: akun, karakter, level up dan down, multiclass, spell, inventory, rest, feat,
   weapon mastery, pilihan class (`optional-features`), impor compendium, mode server privat.
 
@@ -24,6 +24,9 @@ Kekurangan yang diketahui:
 - Fighting style, invocation, dan metamagic tidak ada di manifest progression; CLI menghitung
   slotnya sendiri.
 - HP tambahan dari Tough dan Draconic Resilience belum dihitung.
+- Kenaikan CON lewat ASI menambah HP maksimum. Pilihan yang dibuat sebelum itu
+  (`character_asi_choices.max_hp_gain` kosong) tidak dikoreksi, karena pemain mungkin sudah
+  membetulkan HP-nya sendiri.
 - `RENDER_DEPLOY_HOOK` belum dipasang (dicek di log 27 Des), jadi deploy masih manual.
 
 ## Keputusan pemilik

@@ -1192,6 +1192,80 @@ Level up a character class by exactly 1 level.
 
 ---
 
+### `POST /characters/{id}/classes/{class_id}/level-down`
+
+Lowers one class to a lower level and removes what the dropped levels gave.
+
+- Every dropped level takes away the fixed HP gain `die_size / 2 + 1 + con_modifier` (at least 1), whatever the level-up rolled. Max HP never drops below 1, and current HP is lowered to the new maximum when it is above it.
+- ASI choices of this class above the new level are undone: ability scores, the feat, and the max HP that a Constitution increase added.
+- Feats, weapon masteries, expertise, proficiencies, and spells granted by this class above the new level are removed.
+- The subclass is removed when the new level is below its unlock level.
+
+**Path Parameters:**
+
+| Param | Type | Description |
+|---|---|---|
+| `id` | UUID | Character ID |
+| `class_id` | integer | Class FK |
+
+**Request Body:**
+```json
+{
+  "level": 3
+}
+```
+
+| Field | Type | Required | Description |
+|---|---|---|---|
+| `level` | integer | Yes | New class level, at least 1 and lower than the current class level |
+
+**Response:** `200 OK`
+```json
+{
+  "character": { "...": "...entire Character object..." },
+  "class_id": 1,
+  "level_before": 4,
+  "level_after": 3,
+  "hp_lost": 11,
+  "removed": ["11 HP of max HP", "ASI Lv 4: +1 STR, +1 CON removed", "Fighter level 4 to 3"],
+  "warnings": []
+}
+```
+
+| Field | Type | Description |
+|---|---|---|
+| `hp_lost` | integer | Max HP taken away |
+| `removed` | array of strings | Human-readable list of what was removed; clients should not parse them |
+| `warnings` | array of strings | Things the server could not trace to the class, for the player to review; clients should not parse them |
+
+**Errors:**
+- `400` — `level` below 1, or not lower than the current class level.
+- `401` — Missing or invalid token.
+- `404` — Character not found or owned by another user, or the character does not have this class.
+- `422` — Body is not valid JSON for this request.
+
+---
+
+### `DELETE /characters/{id}/classes/{class_id}`
+
+Removes a secondary class and everything it gave. No request body.
+
+**Path Parameters:**
+
+| Param | Type | Description |
+|---|---|---|
+| `id` | UUID | Character ID |
+| `class_id` | integer | Class FK |
+
+**Response:** `200 OK` — Same shape as `POST /characters/{id}/classes/{class_id}/level-down`, with `level_after` set to `0`.
+
+**Errors:**
+- `400` — The class is the primary class, or the only class.
+- `401` — Missing or invalid token.
+- `404` — Character not found or owned by another user, or the character does not have this class.
+
+---
+
 ## Character Feats (Auth Required)
 
 ### `GET /characters/{id}/feats`
@@ -1276,7 +1350,7 @@ Get a list of feats that are available for the character to choose from. Filters
 
 ### `POST /characters/{id}/asi-choice`
 
-Apply an Ability Score Improvement (ASI) or choose a Feat for a given character level-up.
+Apply an Ability Score Improvement (ASI) or choose a Feat for a given character level-up. Increasing Constitution via ASI also increases max HP (and current HP if above 0) by the Constitution modifier delta multiplied by total character level. `POST /characters/{id}/classes/{class_id}/level-down` and removing the class take that HP away again.
 
 **Path Parameters:**
 

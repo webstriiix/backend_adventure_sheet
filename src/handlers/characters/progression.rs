@@ -83,7 +83,13 @@ pub async fn get_progression(
     // Existing ASI choices
     let asi_choices = sqlx::query_as!(
         AsiChoice,
-        r#"SELECT * FROM character_asi_choices WHERE character_id = $1 ORDER BY level"#,
+        r#"
+        SELECT id, character_id, level, bump_str, bump_dex, bump_con,
+               bump_int, bump_wis, bump_cha, feat_id, class_id, created_at
+        FROM character_asi_choices
+        WHERE character_id = $1
+        ORDER BY level
+        "#,
         character_id
     )
     .fetch_all(&state.db)

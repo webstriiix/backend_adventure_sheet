@@ -47,7 +47,8 @@ pub async fn list_asi_history(
     let choices = sqlx::query_as!(
         AsiChoice,
         r#"
-        SELECT ac.*
+        SELECT ac.id, ac.character_id, ac.level, ac.bump_str, ac.bump_dex, ac.bump_con,
+               ac.bump_int, ac.bump_wis, ac.bump_cha, ac.feat_id, ac.class_id, ac.created_at
         FROM character_asi_choices ac
         WHERE ac.character_id = $1
         ORDER BY ac.level, ac.id
@@ -422,11 +423,32 @@ pub async fn choose_asi_or_feat(
             "Character choosing ASI"
         );
 
+        let mut tx = state.db.begin().await?;
+
+        let char_row = sqlx::query!(
+            "SELECT con, max_hp, current_hp FROM characters WHERE id = $1 FOR UPDATE",
+            character_id
+        )
+        .fetch_one(&mut *tx)
+        .await?;
+
+        let total_level = class_rows.iter().map(|r| r.level).sum::<i32>().max(1);
+        let wanted = (crate::rules::ability_modifier(char_row.con + bump_con)
+            - crate::rules::ability_modifier(char_row.con))
+            * total_level;
+        let new_max_hp = (char_row.max_hp + wanted).max(1);
+        let max_hp_gain = new_max_hp - char_row.max_hp;
+        let new_current_hp = if char_row.current_hp > 0 {
+            (char_row.current_hp + max_hp_gain).clamp(1, new_max_hp)
+        } else {
+            0
+        };
+
         sqlx::query!(
             r#"
             INSERT INTO character_asi_choices
-                (character_id, level, bump_str, bump_dex, bump_con, bump_int, bump_wis, bump_cha, class_id)
-            VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
+                (character_id, level, bump_str, bump_dex, bump_con, bump_int, bump_wis, bump_cha, class_id, max_hp_gain)
+            VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)
             "#,
             character_id,
             resolved_level,
@@ -437,16 +459,18 @@ pub async fn choose_asi_or_feat(
             bump_wis,
             bump_cha,
             resolved_class_id,
+            max_hp_gain,
         )
-        .execute(&state.db)
+        .execute(&mut *tx)
         .await?;
 
         sqlx::query!(
             r#"
             UPDATE characters SET
                 str = str + $1, dex = dex + $2, con = con + $3,
-                int = int + $4, wis = wis + $5, cha = cha + $6
-            WHERE id = $7
+                int = int + $4, wis = wis + $5, cha = cha + $6,
+                max_hp = $7, current_hp = $8
+            WHERE id = $9
             "#,
             bump_str,
             bump_dex,
@@ -454,10 +478,14 @@ pub async fn choose_asi_or_feat(
             bump_int,
             bump_wis,
             bump_cha,
+            new_max_hp,
+            new_current_hp,
             character_id
         )
-        .execute(&state.db)
+        .execute(&mut *tx)
         .await?;
+
+        tx.commit().await?;
     }
 
     tracing::info!(character_id = %character_id, "Updated Stats for character");
