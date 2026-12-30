@@ -4,19 +4,19 @@ Keadaan per 30 Des 2026. Aturan yang tetap ada di [AGENTS.md](AGENTS.md).
 
 ## Status
 
-- Server online menjalankan `27f056f` (deploy 30 Des 2026). Yang sudah aktif: sisa pemakaian
-  fitur di server, HP dari kenaikan CON, HP dari Tough, Boon of Fortitude, Dwarf, dan Draconic
-  Sorcerer, skor level 20, serta condition dan concentration karakter. Pakai CLI 0.13.0 ke atas,
-  karena versi lebih lama bisa menimpa HP dan skor dari server dengan angka lama.
+- Server online menjalankan `5df9cda` (deploy 30 Des 2026, 16.20 WIB). Yang sudah aktif: sisa
+  pemakaian fitur di server, HP dari kenaikan CON, HP dari Tough, Boon of Fortitude, Dwarf, dan
+  Draconic Sorcerer, skor level 20, serta condition, level exhaustion, dan concentration
+  karakter. Pakai CLI 0.13.0 ke atas, karena versi lebih lama bisa menimpa HP dan skor dari
+  server dengan angka lama.
 - Lima tes gagal di checkout bersih karena butuh data yang tidak ada di git; lihat AGENTS.md.
   Job `test` di CI wajib lolos sebelum merge ke `main`.
 - Sudah ada: akun, karakter, level up dan down, multiclass, spell, inventory, rest, feat,
   weapon mastery, pilihan class (`optional-features`), impor compendium, mode server privat.
-- Server menyimpan condition (`GET/PUT /characters/{id}/conditions`) dan concentration
+- Server menyimpan condition (`GET/PUT /characters/{id}/conditions`, termasuk level `exhaustion`
+  0..=6 dan penurunannya saat `long-rest`) serta concentration
   (`GET/PUT /characters/{id}/concentration`) karakter; CLI memakainya mulai 0.15.0, dan CLI
   lebih lama tetap jalan.
-- Level `exhaustion` (0..=6) di `conditions` dan penurunannya saat `long-rest` sudah masuk kode,
-  belum di-deploy.
 
 ## Pekerjaan berikutnya
 
