@@ -12,6 +12,8 @@ Keadaan per 30 Des 2026. Aturan yang tetap ada di [AGENTS.md](AGENTS.md).
   Job `test` di CI wajib lolos sebelum merge ke `main`.
 - Sudah ada: akun, karakter, level up dan down, multiclass, spell, inventory, rest, feat,
   weapon mastery, pilihan class (`optional-features`), impor compendium, mode server privat.
+- Server juga sudah menyimpan condition (`GET/PUT /characters/{id}/conditions`) dan
+  concentration (`GET/PUT /characters/{id}/concentration`) karakter, belum di-deploy.
 
 ## Pekerjaan berikutnya
 

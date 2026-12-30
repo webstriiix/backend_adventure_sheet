@@ -179,6 +179,14 @@ fn build_openapi_router(state: &AppState) -> OpenApiRouter<AppState> {
         ))
         // Resource tracking
         .routes(routes!(characters::update_death_saves))
+        .routes(routes!(
+            characters::get_conditions,
+            characters::update_conditions
+        ))
+        .routes(routes!(
+            characters::get_concentration,
+            characters::update_concentration
+        ))
         .routes(routes!(characters::get_spell_slots))
         .routes(routes!(
             characters::get_spell_slot,
