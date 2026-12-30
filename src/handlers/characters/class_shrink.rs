@@ -90,6 +90,8 @@ pub async fn shrink_class(
     .await?
     .ok_or(AppError::NotFound("Character not found".into()))?;
 
+    super::hp_bonus::before_change(&mut **tx, character_id).await?;
+
     let cc = sqlx::query!(
         r#"
         SELECT cc.level, cc.subclass_id, cc.is_primary,
@@ -211,7 +213,7 @@ pub async fn shrink_class(
         0
     };
     let new_max_hp = (char_row.max_hp - lost_levels * per_level - con_hp_lost).max(1);
-    let hp_lost = char_row.max_hp - new_max_hp;
+    let mut hp_lost = char_row.max_hp - new_max_hp;
     let new_current_hp = char_row.current_hp.min(new_max_hp);
 
     sqlx::query!(
@@ -611,6 +613,12 @@ pub async fn shrink_class(
             "{} manual spells aren't tied to a class; review them.",
             manual_spells
         ));
+    }
+
+    let bonus_delta = super::hp_bonus::after_change(&mut **tx, character_id).await?;
+    if bonus_delta < 0 {
+        hp_lost += -bonus_delta;
+        removed.push(format!("{} max HP from feats and features", -bonus_delta));
     }
 
     Ok(ShrinkReport {

@@ -4,8 +4,10 @@ Keadaan per 30 Des 2026. Aturan yang tetap ada di [AGENTS.md](AGENTS.md).
 
 ## Status
 
-- Server online terakhir diketahui menjalankan `c342055` (deploy 30 Des 2026). Sisa pemakaian
-  fitur di server (PR 12) dan HP dari kenaikan CON masuk `main` sesudahnya dan butuh deploy.
+- Server online menjalankan `589510e` (deploy 30 Des 2026): sisa pemakaian fitur di server dan HP
+  dari kenaikan CON sudah aktif. HP dari Tough, Boon of Fortitude, Dwarf, dan Draconic Sorcerer
+  masuk `main` sesudahnya dan butuh deploy. CLI 0.12.0 bisa menimpa HP baru saat level diubah di
+  form edit atau feat dihapus, jadi rilis CLI yang memuat ulang karakter lebih dulu.
 - Lima tes gagal di checkout bersih karena butuh data yang tidak ada di git; lihat AGENTS.md.
   Job `test` di CI wajib lolos sebelum merge ke `main`.
 - Sudah ada: akun, karakter, level up dan down, multiclass, spell, inventory, rest, feat,

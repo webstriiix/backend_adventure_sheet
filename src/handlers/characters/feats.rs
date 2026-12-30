@@ -106,12 +106,15 @@ pub async fn add_character_feat(
 ) -> Result<Json<CharacterFeatRow>> {
     verify_character_ownership(&state.db, character_id, user_id).await?;
 
+    let mut tx = state.db.begin().await?;
+    super::hp_bonus::before_change(&mut tx, character_id).await?;
+
     // Look up feat to get uses info
     let feat = sqlx::query!(
         "SELECT has_uses, uses_formula, recharge_on FROM feats WHERE id = $1",
         payload.feat_id
     )
-    .fetch_optional(&state.db)
+    .fetch_optional(&mut *tx)
     .await?
     .ok_or(AppError::NotFound("Feat not found".into()))?;
 
@@ -140,8 +143,11 @@ pub async fn add_character_feat(
         payload.gained_at_level,
         payload.grant_key,
     )
-    .fetch_one(&state.db)
+    .fetch_one(&mut *tx)
     .await?;
+
+    super::hp_bonus::after_change(&mut tx, character_id).await?;
+    tx.commit().await?;
 
     Ok(Json(row))
 }
@@ -171,17 +177,23 @@ pub async fn remove_character_feat(
 ) -> Result<StatusCode> {
     verify_character_ownership(&state.db, character_id, user_id).await?;
 
+    let mut tx = state.db.begin().await?;
+    super::hp_bonus::before_change(&mut tx, character_id).await?;
+
     let result = sqlx::query!(
         "DELETE FROM character_feats WHERE character_id = $1 AND feat_id = $2",
         character_id,
         feat_id
     )
-    .execute(&state.db)
+    .execute(&mut *tx)
     .await?;
 
     if result.rows_affected() == 0 {
         return Err(AppError::NotFound("Character feat not found".into()));
     }
+
+    super::hp_bonus::after_change(&mut tx, character_id).await?;
+    tx.commit().await?;
 
     Ok(StatusCode::NO_CONTENT)
 }

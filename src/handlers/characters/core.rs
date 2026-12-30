@@ -595,14 +595,14 @@ pub async fn create_character(
         r#"
         INSERT INTO characters (
             user_id, name, race_id, subrace_id, background_id,
-            str, dex, con, int, wis, cha, max_hp, current_hp, temp_hp,
+            str, dex, con, int, wis, cha, max_hp, current_hp, temp_hp, hp_bonus,
             death_saves_successes, death_saves_failures,
             cp, sp, ep, gp, pp, languages, notes, size
         )
         VALUES (
             $1, $2, $3, $4, $5,
             $6, $7, $8, $9, $10, $11,
-            $12, $12, 0,
+            $12, $12, 0, 0,
             0, 0, $13, $14, $15, $16, $17,
             $18, $19, $20
         )
@@ -777,6 +777,8 @@ pub async fn create_character(
         }
     }
 
+    super::hp_bonus::after_change(&mut tx, char_id).await?;
+
     tx.commit().await?;
 
     tracing::info!(character_id = %char_id, "Character creation wizard completed successfully");
@@ -909,6 +911,9 @@ pub async fn update_character(
 
     let clamped_current_hp = payload.current_hp.clamp(0, payload.max_hp);
 
+    let mut tx = state.db.begin().await?;
+    super::hp_bonus::before_change(&mut tx, id).await?;
+
     let updated = sqlx::query!(
         r#"
         UPDATE characters SET
@@ -957,7 +962,7 @@ pub async fn update_character(
         id,
         user_id
     )
-    .fetch_optional(&state.db)
+    .fetch_optional(&mut *tx)
     .await?
     .ok_or(AppError::NotFound(
         "Character not found or access denied".into(),
@@ -984,7 +989,7 @@ pub async fn update_character(
             class_id,
             new_level
         )
-        .execute(&state.db)
+        .execute(&mut *tx)
         .await?;
 
         // Mark this class as primary, others as non-primary
@@ -993,7 +998,7 @@ pub async fn update_character(
             updated.id,
             class_id
         )
-        .execute(&state.db)
+        .execute(&mut *tx)
         .await?;
     }
 
@@ -1004,7 +1009,7 @@ pub async fn update_character(
             "SELECT class_id, level FROM character_classes WHERE character_id = $1 AND is_primary = true",
             updated.id
         )
-        .fetch_optional(&state.db)
+        .fetch_optional(&mut *tx)
         .await?
         .ok_or(AppError::NotFound(
             "Character has no primary class".into(),
@@ -1015,7 +1020,7 @@ pub async fn update_character(
             subclass_id,
             primary.class_id
         )
-        .fetch_optional(&state.db)
+        .fetch_optional(&mut *tx)
         .await?
         .ok_or(AppError::NotFound(
             "Subclass not found for this class".into(),
@@ -1033,9 +1038,12 @@ pub async fn update_character(
             subclass_id,
             updated.id
         )
-        .execute(&state.db)
+        .execute(&mut *tx)
         .await?;
     }
+
+    super::hp_bonus::after_change(&mut tx, updated.id).await?;
+    tx.commit().await?;
 
     tracing::info!(character_id = %updated.id, "Updated Stats for character");
 

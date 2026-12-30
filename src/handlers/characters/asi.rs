@@ -363,11 +363,14 @@ pub async fn choose_asi_or_feat(
 
     if let Some(feat_id) = payload.feat_id {
         tracing::info!(%character_id, feat_id, "Character choosing feat");
+        let mut tx = state.db.begin().await?;
+        super::hp_bonus::before_change(&mut tx, character_id).await?;
+
         let feat = sqlx::query!(
             "SELECT has_uses, recharge_on FROM feats WHERE id = $1",
             feat_id
         )
-        .fetch_optional(&state.db)
+        .fetch_optional(&mut *tx)
         .await?
         .ok_or(crate::error::AppError::NotFound("Feat not found".into()))?;
 
@@ -388,7 +391,7 @@ pub async fn choose_asi_or_feat(
             source_type,
             resolved_level,
         )
-        .execute(&state.db)
+        .execute(&mut *tx)
         .await?;
 
         sqlx::query!(
@@ -402,8 +405,11 @@ pub async fn choose_asi_or_feat(
             feat_id,
             resolved_class_id,
         )
-        .execute(&state.db)
+        .execute(&mut *tx)
         .await?;
+
+        super::hp_bonus::after_change(&mut tx, character_id).await?;
+        tx.commit().await?;
     } else {
         let bump_str = payload.bump_str.unwrap_or(0);
         let bump_dex = payload.bump_dex.unwrap_or(0);

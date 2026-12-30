@@ -107,6 +107,8 @@ pub async fn add_character_class(
 
     let mut tx = state.db.begin().await?;
 
+    super::hp_bonus::before_change(&mut tx, character_id).await?;
+
     // Lock character row
     sqlx::query!(
         "SELECT id FROM characters WHERE id = $1 FOR UPDATE",
@@ -231,6 +233,7 @@ pub async fn add_character_class(
     .execute(&mut *tx)
     .await?;
 
+    super::hp_bonus::after_change(&mut tx, character_id).await?;
     tx.commit().await?;
 
     // Grant lineage spells if applicable
@@ -334,6 +337,9 @@ pub async fn update_character_class(
         }
     }
 
+    let mut tx = state.db.begin().await?;
+    super::hp_bonus::before_change(&mut tx, character_id).await?;
+
     let result = sqlx::query!(
         r#"
         UPDATE character_classes
@@ -345,7 +351,7 @@ pub async fn update_character_class(
         character_id,
         class_id
     )
-    .execute(&state.db)
+    .execute(&mut *tx)
     .await?;
 
     if result.rows_affected() == 0 {
@@ -353,6 +359,9 @@ pub async fn update_character_class(
             "Character does not have this class".into(),
         ));
     }
+
+    super::hp_bonus::after_change(&mut tx, character_id).await?;
+    tx.commit().await?;
 
     // Grant lineage spells if total level reaches 3 or 5
     super::race_lineage::grant_lineage_spells_for_character(&state.db, character_id).await?;
@@ -431,6 +440,8 @@ pub async fn level_up_character_class_with_rng<R: rand::RngCore + Send>(
     verify_character_ownership(&state.db, character_id, user_id).await?;
 
     let mut tx = state.db.begin().await?;
+
+    super::hp_bonus::before_change(&mut tx, character_id).await?;
 
     // Lock character row
     let char_row = sqlx::query!(
@@ -577,6 +588,14 @@ pub async fn level_up_character_class_with_rng<R: rand::RngCore + Send>(
     .execute(&mut *tx)
     .await?;
 
+    let feature_bonus = super::hp_bonus::after_change(&mut tx, character_id).await?;
+    let final_hp = sqlx::query!(
+        "SELECT max_hp, current_hp FROM characters WHERE id = $1",
+        character_id
+    )
+    .fetch_one(&mut *tx)
+    .await?;
+
     tx.commit().await?;
 
     // Grant lineage spells
@@ -622,8 +641,9 @@ pub async fn level_up_character_class_with_rng<R: rand::RngCore + Send>(
             base,
             con_modifier,
             gained,
-            new_max_hp,
-            new_current_hp,
+            feature_bonus,
+            new_max_hp: final_hp.max_hp,
+            new_current_hp: final_hp.current_hp,
         },
         hit_dice: hit_dice_resp,
     })
