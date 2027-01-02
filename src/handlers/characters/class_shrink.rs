@@ -343,7 +343,31 @@ pub async fn shrink_class(
         .iter()
         .map(|g| (g.grant_key.clone(), g.feature_name.clone()))
         .collect();
-    let keys: Vec<String> = feature_by_key.keys().cloned().collect();
+    let mut keys: Vec<String> = feature_by_key.keys().cloned().collect();
+
+    // Proficiencies from feats taken by this class above the new level
+    let feat_prof_keys = sqlx::query_scalar!(
+        r#"
+        SELECT grant_key AS "key" FROM character_proficiencies
+        WHERE character_id = $1 AND grant_key LIKE 'feat:%'
+        UNION
+        SELECT expertise_grant_key AS "key" FROM character_proficiencies
+        WHERE character_id = $1 AND expertise_grant_key LIKE 'feat:%'
+        "#,
+        character_id
+    )
+    .fetch_all(&mut **tx)
+    .await?;
+    for key in feat_prof_keys.into_iter().flatten() {
+        let mut parts = key.split(':');
+        let _ = parts.next(); // "feat"
+        if let (Some(cid_str), Some(lvl_str)) = (parts.next(), parts.next())
+            && cid_str.parse::<i32>() == Ok(class_id)
+            && lvl_str.parse::<i32>().is_ok_and(|lvl| lvl > new_level)
+        {
+            keys.push(key);
+        }
+    }
 
     if !keys.is_empty() {
         let feat_rows = sqlx::query!(

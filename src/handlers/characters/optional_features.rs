@@ -28,6 +28,7 @@ pub struct CharacterOptionalFeature {
     pub entries: Value,
     pub class_id: i32,
     pub gained_at_level: i32,
+    pub choice: Option<String>,
 }
 
 #[derive(Debug, Deserialize, utoipa::ToSchema)]
@@ -37,6 +38,9 @@ pub struct OptionalFeaturePick {
     pub class_id: i32,
     /// Level of that class at which the pick was gained.
     pub gained_at_level: i32,
+    /// Optional choice text when the same option can be picked multiple times.
+    #[serde(default)]
+    pub choice: Option<String>,
 }
 
 #[derive(Debug, Deserialize, utoipa::ToSchema)]
@@ -51,12 +55,12 @@ async fn fetch_optional_features(
     let rows = sqlx::query_as::<_, CharacterOptionalFeature>(
         r#"
         SELECT cof.optional_feature_id, of.name, src.slug AS source_slug,
-               of.feature_type, of.entries, cof.class_id, cof.gained_at_level
+               of.feature_type, of.entries, cof.class_id, cof.gained_at_level, cof.choice
         FROM character_optional_features cof
         JOIN optional_features of ON of.id = cof.optional_feature_id
         JOIN sources src ON src.id = of.source_id
         WHERE cof.character_id = $1
-        ORDER BY cof.class_id, cof.gained_at_level, of.name
+        ORDER BY cof.class_id, cof.gained_at_level, of.name, cof.choice NULLS FIRST
         "#,
     )
     .bind(character_id)
@@ -158,8 +162,28 @@ pub async fn set_character_optional_features(
     .await?;
 
     let mut seen = HashSet::new();
+    let mut normalized_choices = Vec::with_capacity(req.features.len());
     for pick in &req.features {
-        if !seen.insert(pick.optional_feature_id) {
+        let normalized_choice = pick
+            .choice
+            .as_deref()
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
+            .map(str::to_string);
+        if normalized_choice
+            .as_ref()
+            .is_some_and(|s| s.chars().count() > 100)
+        {
+            return Err(AppError::BadRequest("choice is too long".into()));
+        }
+        let dedup_key = (
+            pick.optional_feature_id,
+            normalized_choice
+                .as_deref()
+                .map(str::to_lowercase)
+                .unwrap_or_default(),
+        );
+        if !seen.insert(dedup_key) {
             return Err(AppError::BadRequest(format!(
                 "Optional feature {} is picked more than once",
                 pick.optional_feature_id
@@ -174,6 +198,7 @@ pub async fn set_character_optional_features(
                 pick.gained_at_level, pick.class_id
             )));
         }
+        normalized_choices.push(normalized_choice);
     }
 
     sqlx::query("DELETE FROM character_optional_features WHERE character_id = $1")
@@ -181,18 +206,19 @@ pub async fn set_character_optional_features(
         .execute(&mut *tx)
         .await?;
 
-    for pick in &req.features {
+    for (pick, choice) in req.features.iter().zip(normalized_choices) {
         let inserted = sqlx::query(
             r#"
             INSERT INTO character_optional_features
-                (character_id, optional_feature_id, class_id, gained_at_level)
-            SELECT $1, id, $3, $4 FROM optional_features WHERE id = $2
+                (character_id, optional_feature_id, class_id, gained_at_level, choice)
+            SELECT $1, id, $3, $4, $5 FROM optional_features WHERE id = $2
             "#,
         )
         .bind(character_id)
         .bind(pick.optional_feature_id)
         .bind(pick.class_id)
         .bind(pick.gained_at_level)
+        .bind(choice)
         .execute(&mut *tx)
         .await?;
         if inserted.rows_affected() == 0 {
