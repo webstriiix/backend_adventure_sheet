@@ -1202,8 +1202,8 @@ Level up a character class by exactly 1 level. When a class reaches level 20, an
 Lowers one class to a lower level and removes what the dropped levels gave. If the class was level 20, any server-applied level 20 ability score increases and resulting max HP are also reverted.
 
 - Every dropped level takes away the fixed HP gain `die_size / 2 + 1 + con_modifier` (at least 1), whatever the level-up rolled. Max HP never drops below 1, and current HP is lowered to the new maximum when it is above it.
-- ASI choices of this class above the new level are undone: ability scores, the feat, and the max HP that a Constitution increase added.
-- Feats, weapon masteries, expertise, proficiencies, and spells granted by this class above the new level are removed.
+- ASI choices of this class above the new level are undone: ability scores, the feat (including any ability score increase it granted), and the max HP that a Constitution increase added.
+- Feats, weapon masteries, expertise, proficiencies, and spells granted by this class above the new level are removed; proficiencies with `grant_key` `feat:<class_id>:<level>:<what>` above the new level are also removed (or downgraded from expertise to proficiency).
 - The subclass is removed when the new level is below its unlock level.
 
 **Path Parameters:**
@@ -1377,7 +1377,7 @@ Apply an Ability Score Improvement (ASI) or choose a Feat for a given character 
 }
 ```
 
-*Note: You must either provide a set of `bump_*` properties whose sum total is <= 2, OR provide a `feat_id`. If `feat_id` is provided, the `bump_*` properties are ignored.*
+*Note: Provide `bump_*` properties whose sum is <= 2, OR provide `feat_id` optionally paired with a single `bump_*` of `+1` (no negative values; `"A feat raises ability scores by at most 1"`).*
 
 | Field | Type | Required | Default | Description |
 |---|---|---|---|---|
@@ -1394,6 +1394,7 @@ Apply an Ability Score Improvement (ASI) or choose a Feat for a given character 
 
 **Errors:**
 - `400` — Cannot increase ability scores by more than 2
+- `400` — `A feat raises ability scores by at most 1` (when `feat_id` is paired with negative bumps or total > 1)
 - `400` — Level is not a valid ASI level for this class (checked against class's `asi_levels`)
 - `400` — ASI choice already exists for this level (prevents double-spending)
 - `404` — Feat or Character not found
@@ -1450,7 +1451,8 @@ List the class options picked for a character (Eldritch Invocations, Metamagic).
     "feature_type": "EI",
     "entries": ["You can cast Mage Armor on yourself for free."],
     "class_id": 9,
-    "gained_at_level": 1
+    "gained_at_level": 1,
+    "choice": null
   }
 ]
 ```
@@ -1465,7 +1467,7 @@ Replace all class options of a character. Lowering or removing the class takes b
 ```json
 {
   "features": [
-    { "optional_feature_id": 12, "class_id": 9, "gained_at_level": 1 }
+    { "optional_feature_id": 12, "class_id": 9, "gained_at_level": 1, "choice": null }
   ]
 }
 ```
@@ -1473,7 +1475,7 @@ Replace all class options of a character. Lowering or removing the class takes b
 **Response:** `200 OK` — The saved list, as in `GET`.
 
 **Errors:**
-- `400` — An option is picked twice, or the character does not have that class level
+- `400` — The same `(optional_feature_id, choice)` pair (case-insensitive) is picked twice, `choice is too long` (> 100 characters), or the character does not have that class level
 - `404` — Character or optional feature not found
 
 ---
@@ -2744,7 +2746,8 @@ Add or update a proficiency/expertise entry. Uses upsert — if the same `(categ
   "category": "skill",
   "name": "athletics",
   "proficiency_type": "expertise",
-  "source": "class"
+  "source": "class",
+  "grant_key": null
 }
 ```
 
@@ -2754,6 +2757,7 @@ Add or update a proficiency/expertise entry. Uses upsert — if the same `(categ
 | `name` | string | Yes | — | Lowercase name (e.g. `"athletics"`, `"wisdom"`, `"calligrapher's supplies"`). For `"skill"`, must be one of the 18 standard skills. |
 | `proficiency_type` | string | No | `"proficiency"` | `"proficiency"` (or `"proficient"`) or `"expertise"` |
 | `source` | string | No | `"manual"` | `"class"`, `"background"`, `"species"`, `"feat"`, or `"manual"` |
+| `grant_key` | string or null | No | `null` | Key of the choice that granted this proficiency; `feat:<class_id>:<level>:<what>` means a feat taken by that class at that level, while `feat:background:<what>` and `feat:species:<what>` come from origin feats and are never removed on level-down |
 
 **Response:** `200 OK` — Single proficiency object.
 
@@ -2873,8 +2877,8 @@ Adds multiple proficiencies at once in a single request. If a skill is a duplica
 **Request Body:**
 ```json
 [
-  {"category": "skill", "name": "Stealth", "proficiency_type": "proficiency"},
-  {"category": "skill", "name": "Perception", "proficiency_type": "proficiency"}
+  {"category": "skill", "name": "Stealth", "proficiency_type": "proficiency", "grant_key": null},
+  {"category": "skill", "name": "Perception", "proficiency_type": "proficiency", "grant_key": null}
 ]
 ```
 

@@ -1,6 +1,6 @@
 # Handoff: Adventure Sheets (backend)
 
-Keadaan per 30 Des 2026. Aturan yang tetap ada di [AGENTS.md](AGENTS.md).
+Keadaan per 2 Jan 2027. Aturan yang tetap ada di [AGENTS.md](AGENTS.md).
 
 ## Status
 
@@ -17,6 +17,9 @@ Keadaan per 30 Des 2026. Aturan yang tetap ada di [AGENTS.md](AGENTS.md).
   0..=6 dan penurunannya saat `long-rest`) serta concentration
   (`GET/PUT /characters/{id}/concentration`) karakter; CLI memakainya mulai 0.15.0, dan CLI
   lebih lama tetap jalan.
+- Server menerima kenaikan skor dari feat, kunci proficiency dari feat
+  (`feat:<class_id>:<level>:<apa>`), dan pilihan class berulang (`choice`); menunggu deploy;
+  klien lama tetap jalan.
 
 ## Pekerjaan berikutnya
 

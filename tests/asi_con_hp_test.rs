@@ -303,3 +303,126 @@ async fn level_down_reverts_choices_made_out_of_order(pool: PgPool) {
     assert_eq!(body["character"]["con"], 13);
     assert_eq!(body["character"]["max_hp"], 33);
 }
+
+#[sqlx::test]
+async fn feat_with_con_bump_raises_hp_and_level_down_reverts_all(pool: PgPool) {
+    let (app, token, char_id, class_id) = con_fighter(pool.clone(), "feat_a", 4, 15, 36, 36).await;
+    let source_id = seed_source(&pool, "TEST_FEAT_BUMP_A", "Test Source").await;
+    let feat_id = common::seed_feat(&pool, "TestHalfFeatA", source_id).await;
+
+    let (status, body) = send(
+        &app,
+        Method::POST,
+        format!("/characters/{}/asi-choice", char_id),
+        &token,
+        Some(json!({ "feat_id": feat_id, "bump_con": 1 })),
+    )
+    .await;
+
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(body["con"], 16);
+    assert_eq!(body["max_hp"], 40);
+    assert_eq!(body["current_hp"], 40);
+
+    let chosen = sqlx::query_scalar!(
+        "SELECT chosen_ability FROM character_feats WHERE character_id = $1 AND feat_id = $2",
+        char_id,
+        feat_id
+    )
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    assert_eq!(chosen.as_deref(), Some("con"));
+
+    let (status, hist) = send(
+        &app,
+        Method::GET,
+        format!("/characters/{}/asi-history", char_id),
+        &token,
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(hist[0]["feat_id"], feat_id);
+    assert_eq!(hist[0]["bump_con"], 1);
+
+    let (status, down) = send(
+        &app,
+        Method::POST,
+        format!("/characters/{}/classes/{}/level-down", char_id, class_id),
+        &token,
+        Some(json!({ "level": 3 })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(down["character"]["con"], 15);
+    assert_eq!(down["character"]["max_hp"], 28);
+}
+
+#[sqlx::test]
+async fn feat_with_invalid_bumps_returns_400_and_saves_nothing(pool: PgPool) {
+    let (app, token, char_id, _) = con_fighter(pool.clone(), "feat_b", 4, 14, 36, 36).await;
+    let source_id = seed_source(&pool, "TEST_FEAT_BUMP_B", "Test Source").await;
+    let feat_id = common::seed_feat(&pool, "TestHalfFeatB", source_id).await;
+
+    let (status, body) = send(
+        &app,
+        Method::POST,
+        format!("/characters/{}/asi-choice", char_id),
+        &token,
+        Some(json!({ "feat_id": feat_id, "bump_con": 2 })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::BAD_REQUEST);
+    assert_eq!(body["error"], "A feat raises ability scores by at most 1");
+
+    let count: i64 = sqlx::query_scalar!(
+        "SELECT COUNT(*) FROM character_feats WHERE character_id = $1",
+        char_id
+    )
+    .fetch_one(&pool)
+    .await
+    .unwrap()
+    .unwrap_or(0);
+    assert_eq!(count, 0);
+
+    let (status, body) = send(
+        &app,
+        Method::POST,
+        format!("/characters/{}/asi-choice", char_id),
+        &token,
+        Some(json!({ "feat_id": feat_id, "bump_str": -1 })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::BAD_REQUEST);
+    assert_eq!(body["error"], "A feat raises ability scores by at most 1");
+}
+
+#[sqlx::test]
+async fn feat_without_bump_leaves_chosen_ability_null_and_scores_unchanged(pool: PgPool) {
+    let (app, token, char_id, _) = con_fighter(pool.clone(), "feat_c", 4, 14, 36, 36).await;
+    let source_id = seed_source(&pool, "TEST_FEAT_BUMP_C", "Test Source").await;
+    let feat_id = common::seed_feat(&pool, "TestPlainFeatC", source_id).await;
+
+    let (status, body) = send(
+        &app,
+        Method::POST,
+        format!("/characters/{}/asi-choice", char_id),
+        &token,
+        Some(json!({ "feat_id": feat_id })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(body["con"], 14);
+    assert_eq!(body["max_hp"], 36);
+
+    let chosen = sqlx::query_scalar!(
+        "SELECT chosen_ability FROM character_feats WHERE character_id = $1 AND feat_id = $2",
+        char_id,
+        feat_id
+    )
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    assert!(chosen.is_none());
+}

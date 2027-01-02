@@ -251,3 +251,92 @@ async fn spells_of_an_option_go_away_with_it(pool: PgPool) {
     let (_, list) = send(&app, Method::GET, spells, &token, None).await;
     assert!(rows(list).iter().all(|(_, option)| option.is_null()));
 }
+
+#[sqlx::test]
+async fn repeatable_optional_feature_choices_and_legacy_payload(pool: PgPool) {
+    let app = TestApp::new(pool.clone());
+    let (user_id, token) = create_test_user(&pool, "opt_choice_u", TEST_JWT_SECRET).await;
+    let src = seed_source(&pool, "T_OPT_C", "Test").await;
+    let warlock = seed_class(&pool, "WarlockChoice", src).await;
+    let char_id = create_test_character(&pool, user_id, "OptChoiceHero").await;
+    assign_class(&pool, char_id, warlock, 4, true).await;
+
+    let inv_id: i32 = sqlx::query_scalar!(
+        r#"
+        INSERT INTO optional_features (name, source_id, feature_type, entries)
+        VALUES ('Agonizing Blast', $1, 'EI', '[]'::jsonb)
+        RETURNING id
+        "#,
+        src
+    )
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+
+    let url = format!("/characters/{char_id}/optional-features");
+
+    // Same feature twice with different choices -> 200
+    let (status, body) = send(
+        &app,
+        Method::PUT,
+        url.clone(),
+        &token,
+        Some(json!({
+            "features": [
+                { "optional_feature_id": inv_id, "class_id": warlock, "gained_at_level": 2, "choice": "Eldritch Blast" },
+                { "optional_feature_id": inv_id, "class_id": warlock, "gained_at_level": 4, "choice": "Fire Bolt" }
+            ]
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(body.as_array().unwrap().len(), 2);
+
+    // Same choice with different case -> 400
+    let (status, _) = send(
+        &app,
+        Method::PUT,
+        url.clone(),
+        &token,
+        Some(json!({
+            "features": [
+                { "optional_feature_id": inv_id, "class_id": warlock, "gained_at_level": 2, "choice": "Fire Bolt" },
+                { "optional_feature_id": inv_id, "class_id": warlock, "gained_at_level": 4, "choice": "fire bolt" }
+            ]
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::BAD_REQUEST);
+
+    // Same feature twice without choice -> 400
+    let (status, _) = send(
+        &app,
+        Method::PUT,
+        url.clone(),
+        &token,
+        Some(json!({
+            "features": [
+                { "optional_feature_id": inv_id, "class_id": warlock, "gained_at_level": 2 },
+                { "optional_feature_id": inv_id, "class_id": warlock, "gained_at_level": 4 }
+            ]
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::BAD_REQUEST);
+
+    // Legacy client omitting choice -> choice is null
+    let (status, body) = send(
+        &app,
+        Method::PUT,
+        url,
+        &token,
+        Some(json!({
+            "features": [
+                { "optional_feature_id": inv_id, "class_id": warlock, "gained_at_level": 2 }
+            ]
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+    assert!(body[0]["choice"].is_null());
+}

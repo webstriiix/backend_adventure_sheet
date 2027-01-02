@@ -665,3 +665,65 @@ async fn expertise_upgrade_keeps_proficiency_grant_key_and_fills_both_slots(pool
         Some("t:rogue:expertise:1")
     );
 }
+
+#[sqlx::test]
+async fn level_down_removes_feat_grant_key_proficiencies_and_downgrades_expertise(pool: PgPool) {
+    let app = TestApp::new(pool.clone());
+    let (user_id, token) = create_test_user(&pool, "shrink_feat_key", TEST_JWT_SECRET).await;
+    let src = seed_source(&pool, "T_SHRINK_FK", "Test").await;
+    let class_id = seed_class(&pool, "FighterFK", src).await;
+    let other_class_id = seed_class(&pool, "RogueFK", src).await;
+    let char_id = create_test_character(&pool, user_id, "ShrinkFKHero").await;
+    assign_class(&pool, char_id, class_id, 4, true).await;
+    assign_class(&pool, char_id, other_class_id, 4, false).await;
+    set_stats(&pool, char_id, 14, 14, 40).await;
+
+    let skill_key = format!("feat:{class_id}:4:skill");
+    let exp_key = format!("feat:{class_id}:4:expertise");
+    let other_key = format!("feat:{other_class_id}:4:skill");
+
+    sqlx::query!(
+        r#"
+        INSERT INTO character_proficiencies (character_id, category, name, proficiency_type, source, grant_key, expertise_grant_key)
+        VALUES
+            ($1, 'skill', 'athletics', 'proficiency', 'feat', $2, NULL),
+            ($1, 'skill', 'acrobatics', 'expertise', 'feat', NULL, $3),
+            ($1, 'tool', 'thieves_tools', 'proficiency', 'background', 'feat:background:tool', NULL),
+            ($1, 'skill', 'stealth', 'proficiency', 'feat', $4, NULL)
+        "#,
+        char_id,
+        skill_key,
+        exp_key,
+        other_key
+    )
+    .execute(&pool)
+    .await
+    .unwrap();
+
+    let (status, _) = send(
+        &app,
+        Method::POST,
+        format!("/characters/{}/classes/{}/level-down", char_id, class_id),
+        &token,
+        Some(json!({ "level": 3 })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+
+    let remaining = sqlx::query!(
+        "SELECT name, proficiency_type FROM character_proficiencies WHERE character_id = $1 ORDER BY name",
+        char_id
+    )
+    .fetch_all(&pool)
+    .await
+    .unwrap();
+
+    let names: Vec<(&str, &str)> = remaining
+        .iter()
+        .map(|r| (r.name.as_str(), r.proficiency_type.as_str()))
+        .collect();
+    assert!(!names.iter().any(|(n, _)| *n == "athletics"));
+    assert!(names.contains(&("acrobatics", "proficiency")));
+    assert!(names.contains(&("thieves_tools", "proficiency")));
+    assert!(names.contains(&("stealth", "proficiency")));
+}

@@ -362,6 +362,27 @@ pub async fn choose_asi_or_feat(
     }
 
     if let Some(feat_id) = payload.feat_id {
+        let bumps = [
+            payload.bump_str.unwrap_or(0),
+            payload.bump_dex.unwrap_or(0),
+            payload.bump_con.unwrap_or(0),
+            payload.bump_int.unwrap_or(0),
+            payload.bump_wis.unwrap_or(0),
+            payload.bump_cha.unwrap_or(0),
+        ];
+        if bumps.iter().any(|&b| b < 0) || bumps.iter().sum::<i32>() > 1 {
+            return Err(crate::error::AppError::BadRequest(
+                "A feat raises ability scores by at most 1".into(),
+            ));
+        }
+
+        let ability_names = ["str", "dex", "con", "int", "wis", "cha"];
+        let chosen_ability = bumps
+            .iter()
+            .zip(ability_names.iter())
+            .find(|(b, _)| **b == 1)
+            .map(|(_, name)| *name);
+
         tracing::info!(%character_id, feat_id, "Character choosing feat");
         let mut tx = state.db.begin().await?;
         super::hp_bonus::before_change(&mut tx, character_id).await?;
@@ -377,14 +398,22 @@ pub async fn choose_asi_or_feat(
         let max_uses = if feat.has_uses { 1 } else { 0 };
         let source_type = payload.source_type.unwrap_or_else(|| "asi".to_string());
 
+        let total_level = class_rows.iter().map(|r| r.level).sum::<i32>().max(1);
+        let max_hp_gain = if bumps.iter().sum::<i32>() > 0 {
+            apply_ability_bumps(&mut tx, character_id, total_level, bumps).await?
+        } else {
+            0
+        };
+
         sqlx::query!(
             r#"
             INSERT INTO character_feats
-                (character_id, feat_id, uses_remaining, uses_max, recharge_on, source_type, gained_at_level)
-            VALUES ($1, $2, $3, $4, $5, $6, $7)
+                (character_id, feat_id, chosen_ability, uses_remaining, uses_max, recharge_on, source_type, gained_at_level)
+            VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
             "#,
             character_id,
             feat_id,
+            chosen_ability,
             max_uses,
             max_uses,
             feat.recharge_on,
@@ -397,13 +426,20 @@ pub async fn choose_asi_or_feat(
         sqlx::query!(
             r#"
             INSERT INTO character_asi_choices
-                (character_id, level, bump_str, bump_dex, bump_con, bump_int, bump_wis, bump_cha, feat_id, class_id)
-            VALUES ($1, $2, 0, 0, 0, 0, 0, 0, $3, $4)
+                (character_id, level, bump_str, bump_dex, bump_con, bump_int, bump_wis, bump_cha, feat_id, class_id, max_hp_gain)
+            VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)
             "#,
             character_id,
             resolved_level,
+            bumps[0],
+            bumps[1],
+            bumps[2],
+            bumps[3],
+            bumps[4],
+            bumps[5],
             feat_id,
             resolved_class_id,
+            max_hp_gain,
         )
         .execute(&mut *tx)
         .await?;
@@ -411,44 +447,29 @@ pub async fn choose_asi_or_feat(
         super::hp_bonus::after_change(&mut tx, character_id).await?;
         tx.commit().await?;
     } else {
-        let bump_str = payload.bump_str.unwrap_or(0);
-        let bump_dex = payload.bump_dex.unwrap_or(0);
-        let bump_con = payload.bump_con.unwrap_or(0);
-        let bump_int = payload.bump_int.unwrap_or(0);
-        let bump_wis = payload.bump_wis.unwrap_or(0);
-        let bump_cha = payload.bump_cha.unwrap_or(0);
+        let bumps = [
+            payload.bump_str.unwrap_or(0),
+            payload.bump_dex.unwrap_or(0),
+            payload.bump_con.unwrap_or(0),
+            payload.bump_int.unwrap_or(0),
+            payload.bump_wis.unwrap_or(0),
+            payload.bump_cha.unwrap_or(0),
+        ];
 
         tracing::info!(
             %character_id,
-            str = bump_str,
-            dex = bump_dex,
-            con = bump_con,
-            int = bump_int,
-            wis = bump_wis,
-            cha = bump_cha,
+            str = bumps[0],
+            dex = bumps[1],
+            con = bumps[2],
+            int = bumps[3],
+            wis = bumps[4],
+            cha = bumps[5],
             "Character choosing ASI"
         );
 
         let mut tx = state.db.begin().await?;
-
-        let char_row = sqlx::query!(
-            "SELECT con, max_hp, current_hp FROM characters WHERE id = $1 FOR UPDATE",
-            character_id
-        )
-        .fetch_one(&mut *tx)
-        .await?;
-
         let total_level = class_rows.iter().map(|r| r.level).sum::<i32>().max(1);
-        let wanted = (crate::rules::ability_modifier(char_row.con + bump_con)
-            - crate::rules::ability_modifier(char_row.con))
-            * total_level;
-        let new_max_hp = (char_row.max_hp + wanted).max(1);
-        let max_hp_gain = new_max_hp - char_row.max_hp;
-        let new_current_hp = if char_row.current_hp > 0 {
-            (char_row.current_hp + max_hp_gain).clamp(1, new_max_hp)
-        } else {
-            0
-        };
+        let max_hp_gain = apply_ability_bumps(&mut tx, character_id, total_level, bumps).await?;
 
         sqlx::query!(
             r#"
@@ -458,35 +479,14 @@ pub async fn choose_asi_or_feat(
             "#,
             character_id,
             resolved_level,
-            bump_str,
-            bump_dex,
-            bump_con,
-            bump_int,
-            bump_wis,
-            bump_cha,
+            bumps[0],
+            bumps[1],
+            bumps[2],
+            bumps[3],
+            bumps[4],
+            bumps[5],
             resolved_class_id,
             max_hp_gain,
-        )
-        .execute(&mut *tx)
-        .await?;
-
-        sqlx::query!(
-            r#"
-            UPDATE characters SET
-                str = str + $1, dex = dex + $2, con = con + $3,
-                int = int + $4, wis = wis + $5, cha = cha + $6,
-                max_hp = $7, current_hp = $8
-            WHERE id = $9
-            "#,
-            bump_str,
-            bump_dex,
-            bump_con,
-            bump_int,
-            bump_wis,
-            bump_cha,
-            new_max_hp,
-            new_current_hp,
-            character_id
         )
         .execute(&mut *tx)
         .await?;
@@ -516,4 +516,53 @@ pub async fn choose_asi_or_feat(
     .await?;
 
     Ok(Json(updated))
+}
+
+async fn apply_ability_bumps(
+    conn: &mut sqlx::PgConnection,
+    character_id: Uuid,
+    total_level: i32,
+    bumps: [i32; 6],
+) -> Result<i32> {
+    let char_row = sqlx::query!(
+        "SELECT con, max_hp, current_hp FROM characters WHERE id = $1 FOR UPDATE",
+        character_id
+    )
+    .fetch_one(&mut *conn)
+    .await?;
+
+    let [bump_str, bump_dex, bump_con, bump_int, bump_wis, bump_cha] = bumps;
+    let wanted = (crate::rules::ability_modifier(char_row.con + bump_con)
+        - crate::rules::ability_modifier(char_row.con))
+        * total_level;
+    let new_max_hp = (char_row.max_hp + wanted).max(1);
+    let max_hp_gain = new_max_hp - char_row.max_hp;
+    let new_current_hp = if char_row.current_hp > 0 {
+        (char_row.current_hp + max_hp_gain).clamp(1, new_max_hp)
+    } else {
+        0
+    };
+
+    sqlx::query!(
+        r#"
+        UPDATE characters SET
+            str = str + $1, dex = dex + $2, con = con + $3,
+            int = int + $4, wis = wis + $5, cha = cha + $6,
+            max_hp = $7, current_hp = $8
+        WHERE id = $9
+        "#,
+        bump_str,
+        bump_dex,
+        bump_con,
+        bump_int,
+        bump_wis,
+        bump_cha,
+        new_max_hp,
+        new_current_hp,
+        character_id
+    )
+    .execute(&mut *conn)
+    .await?;
+
+    Ok(max_hp_gain)
 }
