@@ -4,7 +4,7 @@ Keadaan per 2 Jan 2027. Aturan yang tetap ada di [AGENTS.md](AGENTS.md).
 
 ## Status
 
-- Server online menjalankan `5df9cda` (deploy 30 Des 2026, 16.20 WIB). Yang sudah aktif: sisa
+- Server online menjalankan `a57f6a6` (deploy 2 Jan 2027, 16.44 WIB). Yang sudah aktif: sisa
   pemakaian fitur di server, HP dari kenaikan CON, HP dari Tough, Boon of Fortitude, Dwarf, dan
   Draconic Sorcerer, skor level 20, serta condition, level exhaustion, dan concentration
   karakter. Pakai CLI 0.13.0 ke atas, karena versi lebih lama bisa menimpa HP dan skor dari
@@ -18,8 +18,8 @@ Keadaan per 2 Jan 2027. Aturan yang tetap ada di [AGENTS.md](AGENTS.md).
   (`GET/PUT /characters/{id}/concentration`) karakter; CLI memakainya mulai 0.15.0, dan CLI
   lebih lama tetap jalan.
 - Server menerima kenaikan skor dari feat, kunci proficiency dari feat
-  (`feat:<class_id>:<level>:<apa>`), dan pilihan class berulang (`choice`); menunggu deploy;
-  klien lama tetap jalan.
+  (`feat:<class_id>:<level>:<apa>`), dan pilihan class berulang (`choice`). CLI memakai dua
+  yang pertama mulai 0.18.0; klien lama tetap jalan.
 
 ## Pekerjaan berikutnya
 
